@@ -1,0 +1,87 @@
+---
+title: 本地开发
+description: 启动 Vetra 桌面开发版并调试本机扩展
+---
+
+# 本地开发
+
+## 启动桌面开发版
+
+在 Windows x64 上先安装 Bun 和其他桌面开发工具。打开 CMD，从仓库根目录运行以下命令。[准备开发环境](../../../desktop-local-development.md#准备开发环境)
+
+```cmd
+.\desktop\start-dev.cmd
+```
+
+入口检查 Bun 和 CGO，并初始化 Visual Studio x64 C++ 环境。若提示缺少工具，按文档安装后关闭并重新打开 CMD，再运行启动命令。
+
+脚本用冻结锁文件准备前端依赖，打开 Tauri 窗口并启动本机 Go sidecar。Vite 监听 `127.0.0.1:1420`，sidecar 使用回环动态端口。开发工作区位于 `.local/desktop-dev/workspace`。关闭窗口或按 `Ctrl+C` 停止会话。
+
+## 时间线字幕转写（whisper.cpp）
+
+字幕转写是剪辑成片的可选功能，能把音频或视频里说的话变成带时间戳的字幕。需要时，在剪辑界面的「转写」页选中素材，点击「转写自动字幕」。应用将识别结果写入字幕轨。
+
+后端将音频转换为 16 kHz 单声道 WAV，发送到本机 whisper.cpp 服务的 `/inference`，读取 `verbose_json` 格式的字幕段。未配置服务时，任务显示「转写失败」，并提示设置 `CANVAS_WHISPER_BASE_URL`。
+
+### 准备转写服务
+
+准备 Windows x64 的 `whisper-server.exe`，保留随附 DLL，并将可执行文件所在目录加入 `PATH`。在新开的 CMD 中切到 Vetra 仓库根目录，下载支持中文的多语言模型。[whisper.cpp Windows 构建说明](https://github.com/ggml-org/whisper.cpp#quick-start)
+
+```cmd
+if not exist ".local\whisper-models" mkdir ".local\whisper-models"
+curl.exe -fL -o ".local\whisper-models\ggml-base.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+```
+
+### 启动服务
+
+从仓库根目录启动转写服务，保持这个 CMD 窗口开启。
+
+```cmd
+whisper-server.exe -m ".local\whisper-models\ggml-base.bin" --host 127.0.0.1 --port 8082 -l auto
+```
+
+### 让后端指向该服务
+
+另开一个 CMD 窗口，切到仓库根目录，设置转写地址并启动开发版。
+
+```cmd
+set "CANVAS_WHISPER_BASE_URL=http://127.0.0.1:8082"
+.\desktop\start-dev.cmd
+```
+
+### 验证
+
+在 CMD 中将 `sample.wav` 换成一段含语音的本地 WAV 文件，检查响应是否包含带时间戳的字幕段。
+
+```cmd
+curl.exe -fsS http://127.0.0.1:8082/inference -F "file=@sample.wav" -F "response_format=verbose_json"
+```
+
+## 外部客户端连接本机工作区
+
+`vetra` CLI 与 `vetra mcp serve` 连接的是同一个本机工作区，凭据从环境变量读取：
+
+| 变量 | 用途 |
+| --- | --- |
+| `VETRA_BASE_URL` | 可显式指定回环工作区地址。省略时 CLI 发现正在运行的桌面工作区 |
+| `VETRA_OWNER_TOKEN` | owner 凭据：可执行写操作、登记客户端；运行时会把它写到数据目录下 0600 的文件 |
+| `VETRA_CLIENT_ID` / `VETRA_CLIENT_TOKEN` | 已登记客户端凭据：能力模式由服务端登记决定，不能自我提升 |
+| `VETRA_DESKTOP_TOKEN` | 仅供桌面管理操作（如登记客户端）通过入口守卫；不要交给外部 Agent |
+
+两条边界：
+
+- 已登记的外部客户端只需自身凭据，即可访问同一个桌面工作区的 `/api/ops` 和 `/api/ops/:op`。它不能访问其他桌面 API、登记客户端或签发 UI 写会话。不要向外部 Agent 分发 owner 或桌面壳凭据。
+- 内置 UI 通过 Tauri 私有桥获得独立的短期引导凭据，再签发 UI 会话；单独出示桌面启动令牌不能取得助手写会话。
+- 客户端登记（`vetra client register`）按合同需要 owner 凭据；桌面形态下同时需要桌面启动令牌。令牌值只在本机进程环境与本机 0600 文件里流转，不写入日志、不写进文档示例。
+
+Windows 安装包自带内置助手及 Node 24.15.0。桌面后端启动 `Vetra.exe` 同级的 `agent-host/runtime/node.exe` 与 `server.mjs`。构建时通过 `-NodeRuntime` 提供包含 `node.exe` 与许可证的官方 Windows x64 Node 目录。
+
+打包脚本在临时目录使用 Bun 和 `agent-host/bun.lock` 安装冻结的 production 依赖，再以随包 Node 验证 SDK 导入。它不会复制开发目录中的 `node_modules`，也不会在缺少运行时时回退到系统 Node。Windows x64 发行入口为 `scripts/build-vetra-tauri-windows.ps1`。
+
+## 时间线成片完整性
+
+本机 Go 后端使用 `ffmpeg` 和 `ffprobe` 渲染时间线，字幕烧录还需要 FFmpeg 的 `subtitles`（libass）滤镜和覆盖字幕字符的字体。可见的视频和图片按时间顺序拼接，时间空隙补黑场。独立配音和 BGM 按 `startMs` 混入，源内裁剪使用 `sourceStartMs`。视频源短于片段计划时长时保持最后一帧，音频补静音，后续片段仍按计划时间开始。音量缺省为 1，显式 0 与轨道静音必须保持静音，淡入淡出在片段时间内应用。
+
+可见字幕烧录进 MP4，同时保留结果中的 `subtitleSrt`。缺失引用、资源不可读、音轨探测失败、独立音频无音轨、字幕滤镜或字体失败都使任务失败，不以黑场、静音或无字幕产物冒充成功。当前服务端不支持重叠的视频/图片合成，会明确拒绝；独立音轨可以重叠。
+
+无需数据库或外部请求的本地成片验收：在 `backend/` 运行 `go test ./internal/app -run 'TestBuildRender|TestMediaResource|TestRenderContracts|TestRenderFFmpeg|TestRenderSubtitleFontFailure' -count=1 -v`。FFmpeg 集成测试生成三段共六秒素材，解码验证原声、定时配音、低音量 BGM、静音与中文字幕像素，并覆盖损坏媒体和缺字幕失败。未安装 FFmpeg/ffprobe 时该集成测试会跳过。

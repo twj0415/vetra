@@ -1,0 +1,239 @@
+.assistant-process {
+  --process-spacing: var(--space-3);
+  --process-row-gap: var(--space-2);
+  --process-indent: var(--space-5);
+  --process-max-height: min(320px, 40dvh);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--user-ink-muted);
+}
+
+.assistant-process[data-state="running"] { color: var(--user-ink); }
+.assistant-process-presence { overflow: hidden; }
+
+/* 展开收起由 AntD Collapse 承载（折叠面板语义）；以下只在本组件内收回它的边距和箭头，不改全局 .ant-collapse。 */
+.assistant-process .assistant-process-collapse,
+.assistant-process .assistant-process-collapse > .ant-collapse-item { border: 0; border-radius: 0; background: transparent; }
+.assistant-process-head[data-static],
+.assistant-process .ant-collapse-header.assistant-process-head {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 36px;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  border-radius: var(--r-md);
+  color: inherit;
+  line-height: 20px;
+  transition: color var(--motion-dur-fast) ease;
+}
+.assistant-process .ant-collapse-header.assistant-process-head > .ant-collapse-title { flex: 0 1 auto; min-width: 0; }
+.assistant-process .ant-collapse-content-box.assistant-process-body,
+.assistant-process .assistant-process-body { padding: 0; }
+.assistant-process .ant-collapse-header.assistant-process-head:hover .assistant-process-label,
+.assistant-process .ant-collapse-header.assistant-process-head:hover .assistant-process-meta,
+.assistant-process .ant-collapse-header.assistant-process-head:hover .assistant-process-chevron { color: var(--user-ink); }
+/* 顶部一行：状态标记、标题、时间、箭头左右排列，不换行，垂直居中；只有标题会省略。 */
+.assistant-process-heading {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.assistant-process-head:focus-visible,
+.assistant-process-body:focus-visible,
+.assistant-process-link:focus-visible {
+  outline: 2px solid var(--user-focus-ring);
+  outline-offset: 2px;
+}
+.assistant-process-head-icon { flex-shrink: 0; display: flex; align-items: center; }
+.assistant-process[data-state="failed"] .assistant-process-head-icon { color: var(--status-error); }
+.assistant-process[data-state="interrupted"] .assistant-process-head-icon { color: var(--status-warning); }
+.assistant-process[data-state="running"] .assistant-process-head-icon { color: var(--status-loading); }
+
+.assistant-process-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  font-size: var(--fs-body);
+  line-height: 20px;
+}
+.assistant-process-meta {
+  flex-shrink: 0;
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  color: var(--user-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.assistant-process-chevron {
+  flex-shrink: 0;
+  color: var(--user-ink-soft);
+  transition: transform var(--motion-dur-fast) ease, color var(--motion-dur-fast) ease;
+}
+.assistant-process[data-open="true"] .assistant-process-chevron { transform: rotate(90deg); }
+.assistant-process-dot {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 0 3.5px;
+  border-radius: var(--r-full);
+  background: var(--status-loading);
+  animation: assistant-process-breathe 2.4s ease-in-out infinite;
+}
+.assistant-process-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--status-loading) 18%, transparent);
+}
+.assistant-process-dot[data-idle] { background: var(--user-ink-soft); animation: none; }
+.assistant-process-dot[data-idle]::after { content: none; }
+@keyframes assistant-process-breathe { 50% { opacity: .45; } }
+
+/* 过程保持次要层级，长记录在区内滚动，正文保留在区外。 */
+.assistant-process-body {
+  max-height: var(--process-max-height);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-radius: var(--r-sm);
+}
+.assistant-process-body-inner { padding: var(--space-2) var(--space-2) var(--space-3); }
+.assistant-process-steps,
+.assistant-process-sub {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.assistant-process-steps::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 6px;
+  width: 1px;
+  background: var(--user-border-strong);
+  content: "";
+}
+.assistant-process-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--user-ink-muted);
+}
+.assistant-process-row > svg {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 3px;
+  background: var(--user-page-bg);
+}
+/* 步骤里的圆点与顶部同一视觉，和 14px 图标同宽对齐竖线。 */
+.assistant-process-row > .assistant-process-dot { margin-top: 6.5px; }
+/* 成功步骤不画图标：占位与图标同宽，文字和竖线位置不跳动。 */
+.assistant-process-mark { flex-shrink: 0; width: 14px; height: 20px; }
+.assistant-process-target {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin-left: var(--space-2);
+  padding: 0 7px;
+  border: 1px solid var(--user-border);
+  border-radius: var(--r-sm);
+  background: var(--user-surface);
+  color: var(--user-ink-muted);
+  font-size: var(--fs-caption);
+  line-height: 18px;
+  vertical-align: 1px;
+  overflow-wrap: anywhere;
+}
+.assistant-process-target + .assistant-process-target { margin-left: var(--space-1); }
+.assistant-process-row[data-state="failed"] > svg,
+.assistant-process-tool-row[data-state="failed"] .assistant-process-state-label { color: var(--status-error); }
+.assistant-process-row[data-state="interrupted"] > svg,
+.assistant-process-tool-row[data-state="interrupted"] .assistant-process-state-label { color: var(--status-warning); }
+.assistant-process-row[data-state="running"] > svg,
+.assistant-process-tool-row[data-state="running"] .assistant-process-state-label { color: var(--status-loading); }
+.assistant-process-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assistant-process-reason { display: block; margin-top: var(--space-1); color: var(--user-ink-soft); }
+.assistant-process-state-label {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: var(--space-2);
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  color: var(--user-ink-soft);
+  white-space: nowrap;
+}
+.assistant-process-sub { margin: var(--process-row-gap) 0 0; }
+
+.assistant-process-attention {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  color: var(--user-ink-muted);
+}
+.assistant-process-attention[data-state="failed"] { color: var(--status-error); }
+.assistant-process-section-label {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--user-ink-soft);
+  font-size: var(--fs-caption);
+}
+.assistant-process-section-label:first-child { margin-top: 0; }
+.assistant-process-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--user-ink);
+  font: inherit;
+  font-size: var(--fs-caption);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.assistant-process-link:hover { text-decoration-thickness: 2px; }
+.assistant-process-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--process-spacing) 0 0 var(--process-indent);
+  font-size: var(--fs-caption);
+  line-height: 20px;
+  color: var(--user-ink-muted);
+  overflow-wrap: anywhere;
+}
+.assistant-process-foot > svg { flex-shrink: 0; }
+.assistant-process-foot[data-state="error"] > svg { color: var(--status-error); }
+@media (pointer: coarse) {
+  .assistant-process-head,
+  .assistant-process-link { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-process,
+  .assistant-process-head,
+  .assistant-process-chevron,
+  .assistant-process-dot { animation: none !important; transition: none !important; }
+}

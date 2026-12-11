@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN" class="dark font-sans" style="color-scheme: dark">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="description" content="Vetra，本地优先的通用 AI 创作平台" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <title>Vetra</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                background: var(--background, #0f0f0f);
+            }
+        </style>
+        <link rel="stylesheet" href="/src/styles/splash.css" />
+        <script>
+            // Match the saved preference before the first paint; invalid storage stays dark.
+            let theme = "dark";
+            try {
+                if (JSON.parse(localStorage.getItem("infinite-canvas:theme_store"))?.state?.theme === "light") theme = "light";
+            } catch {}
+            document.documentElement.classList.toggle("dark", theme === "dark");
+            document.documentElement.style.colorScheme = theme;
+            document.documentElement.style.setProperty("--background", theme === "dark" ? "#0f0f0f" : "#f5f5f5");
+        </script>
+    </head>
+    <body class="bg-background text-foreground antialiased">
+        <div id="root"></div>
+        <!-- 启动页：紧跟 #root，显示规则见 src/styles/splash.css，React 侧由 src/services/splash-screen.ts 持有和更新文案。 -->
+        <div id="vetra-splash" class="vetra-splash" role="status" aria-live="polite">
+            <span class="vetra-loading-logo" aria-hidden="true"></span>
+            <div class="vetra-splash-title" aria-hidden="true">
+                <span class="vetra-splash-wordmark" data-splash-wordmark><span style="--splash-char-index: 0">V</span><span style="--splash-char-index: 1">E</span><span style="--splash-char-index: 2">T</span><span style="--splash-char-index: 3">R</span><span style="--splash-char-index: 4">A</span></span>
+                <span class="vetra-splash-tagline"><span data-splash-tagline></span></span>
+            </div>
+            <div class="vetra-splash-status">
+                <span class="vetra-splash-progress" aria-hidden="true"></span>
+                <span class="vetra-splash-label" data-splash-label>正在启动</span>
+            </div>
+        </div>
+        <script>
+            // 启动标语每次打开轮换一句；首次启动固定第一句，之后避开上一次显示的那句。
+            (function () {
+                const taglines = ["AI 时代，有胆你就来", "敢想，就能成片", "想多远，就走多远", "有念头，就有画面", "想得到，就看得见"];
+                const key = "vetra:splash-tagline-index";
+                let next = 0;
+                try {
+                    const stored = localStorage.getItem(key);
+                    const previous = stored === null ? -1 : Number(stored);
+                    if (previous >= 0) {
+                        next = Math.floor(Math.random() * (taglines.length - 1));
+                        if (next >= previous) next += 1;
+                    }
+                    localStorage.setItem(key, String(next));
+                } catch {}
+                const target = document.querySelector("[data-splash-tagline]");
+                if (target) target.textContent = taglines[next];
+            })();
+        </script>
+        <script type="module" src="/src/main.tsx"></script>
+    </body>
+</html>

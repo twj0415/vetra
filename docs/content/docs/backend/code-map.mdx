@@ -1,0 +1,86 @@
+---
+title: 本地后端代码地图
+---
+
+# 本地后端代码地图
+
+Vetra 是单用户、本地优先的桌面应用。项目、画布、素材和任务落到本地 SQLite 与工作区目录；模型生成仍可通过 Provider/Protocol 适配器访问外部 API。旧内置 Agent 已从产品运行面退场，其历史运行/偏好/记忆数据仍保留在本地数据库。
+
+## 运行链路
+
+模型服务设置由 `web/src/pages/settings/model-service-editor.tsx` 管理添加和编辑草稿；`model-service-presets.ts` 依据已启用的协议插件填写初始配置。`model-connection-test.ts` 通过正常后端生成任务验证结果。`internal/workspace/provider_config.go` 持有配置版本、保存冲突和文件读写，`internal/localcrypto` 统一工作区凭据加解密格式。
+
+启动恢复保留本地模型配置中的全部渠道，不按渠道 scope 或服务地址路径过滤。外部服务使用 `/api/<名称>` 路径时，其渠道、凭据和模型选择仍从本地配置恢复。
+
+```text
+Tauri / Go sidecar / local dev
+  -> internal/bootstrap        组合根、数据库、HTTP 生命周期
+  -> internal/localapp        领域端口、后台运行会话
+  -> internal/{task,asset,project,workspace}
+  -> internal/app             跨域编排与尚未拆分的核心实现
+  -> internal/{generation,provider,protocol,outbound}
+  -> external model APIs
+```
+
+`bootstrap.Open` 显式装配领域服务和 HTTP 依赖，必要依赖缺失时返回错误。工作区锁、数据库和业务服务进入同一资源栈，初始化失败与正常退出都按创建顺序反向释放，并合并清理错误。`localapp.WorkerSession` 管理 Worker 停止接单、退出和启动恢复的等待；健康检查通过独立探针读取运行状态。HTTP 开始接收请求后，再启动需要访问本机操作目录的助手宿主。
+
+请求限流通过 `app.RequestGate` 接入；任务交付恢复、失败任务上游查询及时间线渲染计划通过 `app.TaskWorkflows` 接入跨域编排。任务基础操作使用任务领域端口，文本事件使用运行实例的回放服务。尚未拆分的其他业务仍由 `app.Service` 提供。
+
+## 创作与画布 Agent 底座
+
+| 责任 | 代码入口 |
+| --- | --- |
+| 展示文案 | `web/src/constants/creative-copy.ts` 只保存名称、欢迎语和输入提示 |
+| 有效插件上下文 | `backend/internal/plugincontext/context.go` 解析已提交插件注册表并校验依赖 |
+| 节点与操作约束 | 前端节点/工具注册表检查真实实现和插件状态；`backend/internal/canvasdocument`、`task/target.go` 与领域服务校验参数、任务目标、资源归属及版本 |
+| 专业插件与配套技能 | `backend/internal/protocol/professional.go` 校验 v3 声明；`plugins/professional.go` 校验依赖/冲突；`skills/managed.go` 管理受管版本与用户副本 |
+| 本轮上下文和技能 | `agent-host/context-assembly.mjs` 装配官方 sections 与专业说明；画布、创作文字与图片/视频准备共用的回复规则 `REPLY_RULES` 在 `system-prompt.mjs`；`operation-bridge.mjs` 消费 Go 工具元数据；`assistantturns/skill_reads.go` 固定实际读取版本 |
+| 增量迁移 | `backend/internal/database/local_schema_{professional,skill_reads,unified}.go` 对应 v24、v26、v27；v23、v25 保留历史迁移编号（空迁移，见 `local_schema_unified.go`） |
+
+创作与画布共用功能，无独立模式状态或切换 API。Go 决定执行权限，Node 按任务选择本轮呈现；仍由 `durable-session-owner.mjs` 使用钉选官方 SDK 执行，不新增模型循环。专业插件扩展功能，技能提供方法。
+
+## 主要目录
+
+独立创作聊天入口为 `web/src/pages/create/`，当前输入框、模型与附件 UI 从画布助手提取到 `web/src/components/assistant/`。创作页 `use-assistant-session.ts` 只观察共享助手 API；画布专属 hook 保留快照与撤销职责。后端 `assistantturns/business_scope.go` 管理真实范围及请求身份，`conversation/assistant.go` 管理元数据，`creation/chat.go` 管理草稿/准备/批准与原子任务准入，`operations/creation_chat.go` 与 `document.go` 注册受限工具。`agent-host/creation-system-prompt.mjs` 配置创作角色，继续使用原 `durable-session-owner.mjs`，没有另一套模型执行循环。
+
+`web/src/components/assistant/assistant-question-card.tsx` 展示结构化问题，`creation-turn-process.tsx` 展示回合进度，`creation-generation-record.tsx` 展示生成记录。宿主通过 `durable-event-view.mjs` 投影公开事件和历史。`creation-media-state.ts` 从任务快照派生比例、阶段与结果身份，`creation-result.tsx` 负责生成结果展示和画布交接。创作设置入口位于 `web/src/pages/settings/creation-settings-pane.tsx`。
+
+| 边界 | 位置 | 职责 |
+| --- | --- | --- |
+| 组合根 | `backend/internal/bootstrap` | 打开本地数据、组合窄服务、启停 HTTP 与 worker |
+| 本地应用 | `backend/internal/localapp` | 定义 project/asset/task/generation 端口，管理后台运行会话；模型配置由 workspace 提供 |
+| 工作区 | `backend/internal/workspace` | 本地身份、模型配置快照；ZIP 导入导出不在此包 |
+| 任务域 | `backend/internal/task` | 本地任务命令、列表读模型、生命周期，以及本机 ffmpeg/转写的准入 |
+| 生成结果交付 | `backend/internal/taskdelivery` | 第一段把生成 dataURL/字节写入本地资源并改写 ResultJSON；第二段在任务成功后物化素材。不发起新的上游生成。远端产物经 `outbound.DownloadResumable` 断点续传下载：无总超时，只有头部与空闲超时，半成品在 `<data>/cache/artifact-downloads` 下按身份复用 |
+| 生成结果绑定 | `backend/internal/taskbinding` | 将已交付产物绑定到原先指定的画布节点；多张图片按创建前记录的 `outputNodeIds` 与输出序号逐项核对，不新建上游任务 |
+| Seedream 图片与图层 | `generation/image_seedream.go`、`task/seedream_outputs.go`、`app/seedream_outputs.go`、`canvas/seedream_outputs.go` | 按所选渠道提交原生拆层或关联组图；变量数量输出按任务和序号生成独立画布节点，保留图层元数据及删除标记，复用现有资源交付与画布版本校验 |
+| 生成域 | `backend/internal/generation` | 统一生成输入、引用、能力、registry 协议调度和失败归类 |
+| 视频结果取回 | `backend/internal/generation/video_delivery.go` | 视频入口共用下载重试、10 秒无进展检测和原任务结果刷新；通过所选供应商协议查询原任务获取新地址，不重新生成。认证由所选协议提供，跨域媒体请求清除供应商凭据 |
+| 供应商适配 | `backend/internal/provider`, `protocol`, `outbound` | 外部模型 API、自定义渠道和插件协议 |
+| 模型目录 | `backend/internal/modelcatalog` | 能力合同、渠道目录校验/解析/合并与 通用视频能力归一化；出站 HTTP 仍走 outbound |
+| 协议插件 | `backend/internal/plugins` | registry、安装/启用和渠道设置用的 provider 能力目录；live 快照按 Runtime 隔离 |
+| 灵感作品库 | `backend/internal/inspiration`、`app/inspiration_bridge.go`、`handler/inspiration.go` | 窄领域合同：作品只存提示词、创作设置快照和资源引用；图片归属、就绪状态与 mime/大小由服务端校验并回填。前端为 `services/api/inspirations.ts` 与 `pages/create/inspiration-repository.ts` |
+| 数据 | `backend/internal/database`, `repository` | SQLite schema、迁移和持久化 |
+| 剪辑语义计划 | `backend/internal/editing` | 版本化时间线渲染计划：选择、顺序、空隙、裁剪、音量、字幕与输出宽高/帧率/采样率。不依赖 `internal/app`，不接受本地路径或 ffmpeg 参数 |
+| 视频预览与工具 | `backend/internal/playback`、`backend/internal/mediatools` | 按需 H.264 预览、单任务转码、用户预览缓存清理；播放和剪辑共用随包 FFmpeg 解析，显式路径优先于随包工具，最后查 PATH |
+| HTTP | `backend/internal/handler` | 本地 `/api` 合同、输入限制和响应封装 |
+| 本机 MCP | `backend/cmd/vetra` | `vetra mcp serve` 使用官方 MCP SDK，经 `/api/ops` 访问本机工作区 |
+| 桌面窗口标题栏 | `desktop/src-tauri/src/canvas_window.rs`、`web/src/services/desktop-window-frame.ts`、`web/src/components/layout/desktop-title-bar.tsx` | Windows 使用无边框窗口并由网页绘制标题栏，与页面主题同帧切换；macOS、Linux 保留原生标题栏 |
+| 桌面文件操作 | `desktop/src-tauri/src/owned_media_save.rs`、`backend/internal/bootstrap/owned_media_save.go` | 创作页通过 `creation-file-actions.tsx` 调用原生另存为或文件定位；只接受工作区资源 ID，由后端校验归属、就绪状态及本地文件边界 |
+| 桌面更新发布 | `scripts/build-vetra-tauri-windows.ps1`、`scripts/prepare-vetra-tauri-update.ps1`、`desktop/src-tauri/src/update_bridge.rs` | 构建完整安装包、生成 Tauri 更新签名、保存排空和安装后启动确认 |
+| 前端 | `web/src` | React 画布、项目、素材、模型配置与插件 UI |
+
+模型请求日志由 `web/src/pages/logs/index.tsx` 展示，共用 `TableSurface` 与 `PaginationBar`；`services/api/request-logs.ts` 通过统一 `http` 调用 `handler/request_logs.go`。单条与批量删除统一进入 `app.Service.DeleteRequestLogs`，`repository/request_logs.go` 在同一事务内校验归属和任务恢复依赖。
+
+图片分层入口为 `creation-file-actions.tsx` 与画布 `use-canvas-media-tools.ts`，按需加载统一的 `components/image-layers/` 编辑器。`services/image-layers/provider.ts` 负责拆层模型筛选、专用协议/Seedream 原生拆层配置、提交回执及原任务恢复；不会自动重新提交。`lib/image-layers/work.ts` 定义只含资源引用与编辑属性的可持久化作品，加载时校验 PNG 尺寸、透明通道与内存预算。`services/image-layers/work.ts` 保存 scope 隔离的本机编辑副本；`assets.ts` 经现有素材写入端口保存合成图和完整作品，同一原图只保留一份作品素材并原地更新，创作交接与资产插入保留作品元数据。画布默认绑定一个分层节点，拆出独立节点复用已有 PNG，保存失败可重试同批节点。`image-layers-preview.tsx` 处理编辑器内像素位移和键盘微调，`encode.ts` 与导出 Worker 负责带位移的 alpha 合成、PSD 属性和清单；保存作品与下载合成图只生成合成 PNG，PSD 仅在导出时编码。没有新增数据库表或独立拆层业务 API。
+
+302.AI 拆层协议定义在 `plugin-packages/generate-catalog.mjs` 的 `302-qwen-image-layered` 条目，生成同名目录的 manifest、接口文档及 `.vetra-plugin` 包后由已有插件运行时加载。该协议负责单张图片的 Base64 提交、按 `request_id` 查询和 PNG 图层引用归一化，已接入 PSD 弹窗自动拆层。`app/provider_task_recovery.go` 为已失败的异步图片和视频任务查询原有结果，经既有资源交付流程落盘；`generation.QueryProtocolAdapterTask` 只构建查询和结果请求。未声明上游取消能力，停止等待只停止当前页面观察，回执保留用于继续获取原任务。
+
+## 硬边界
+
+- 不提供登录、注册、计费、支付、公开分享或云存储路由。
+- 模型服务配置和自定义渠道密钥保存在本机加密配置中；密钥不进入画布快照或日志响应。
+- 外部 API 是生成能力，不是 SaaS 数据面；不得在“本地化清理”中删除 Provider、Protocol、自定义渠道或插件扩展点。
+- worker 并发策略由任务运行时管理，架构整理不得顺带改变其行为。
+
+HTTP 稳定合同见 [HTTP API](./http-api.mdx) 和 `backend/internal/handler/openapi.yaml`。

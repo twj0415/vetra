@@ -1,0 +1,201 @@
+/*
+ * 文字编辑、去除背景两个图片编辑弹窗的共用版式：左侧看图，右侧操作面板。
+ * 外壳由 AppDialog 提供；颜色只用 --modal-* / --user-* 语义 token，选中与焦点保持中性灰。
+ */
+.canvas-image-edit {
+    --canvas-image-edit-panel-width: clamp(300px, 40%, 380px);
+    --canvas-image-edit-height: min(640px, calc(100dvh - 200px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--canvas-image-edit-panel-width);
+    height: var(--canvas-image-edit-height);
+    min-height: 400px;
+    color: var(--user-ink);
+    background: var(--modal-surface);
+}
+
+.canvas-image-edit-stage {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    place-items: center;
+    padding: var(--space-6);
+    overflow: hidden;
+    background: var(--modal-surface-footer);
+}
+
+/* 透明结果需要棋盘格底才看得出哪里是透明的 */
+.canvas-image-edit-stage.is-checker {
+    background-color: var(--modal-surface);
+    background-image:
+        linear-gradient(45deg, var(--modal-surface-raised) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--modal-surface-raised) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--modal-surface-raised) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--modal-surface-raised) 75%);
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-size: 16px 16px;
+}
+
+.canvas-image-edit-preview {
+    display: block;
+    max-width: 100%;
+    max-height: calc(var(--canvas-image-edit-height) - var(--space-12));
+    border-radius: var(--r-md);
+    box-shadow: var(--elevation-overlay);
+    object-fit: contain;
+    user-select: none;
+}
+
+.canvas-image-edit-panel {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-left: var(--stroke-1) solid var(--modal-hairline);
+}
+
+.canvas-image-edit-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+
+.canvas-image-edit-label:not(:first-child) {
+    margin-top: var(--space-2);
+}
+
+.canvas-image-edit-hint {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+}
+
+.canvas-image-edit-state {
+    display: flex;
+    flex: 1;
+    min-height: 160px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    text-align: center;
+}
+
+.canvas-image-edit-model {
+    width: min(240px, 30vw);
+    min-width: 0;
+}
+
+.canvas-image-edit-dialog .app-dialog-footer {
+    flex-wrap: wrap;
+}
+
+/* ---------------- 文字编辑：逐行卡片 ---------------- */
+.canvas-text-edit-lines {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.canvas-text-edit-line {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-3);
+    border: var(--stroke-1) solid var(--modal-hairline);
+    border-radius: var(--r-lg);
+    background: var(--modal-surface);
+    transition: border-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+/* 改过的行用中性高对比边框标出，不引入强调色 */
+.canvas-text-edit-line.is-changed {
+    border-color: var(--user-border-strong);
+    background: var(--modal-surface-raised);
+}
+
+.canvas-text-edit-line-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-label);
+}
+
+.canvas-text-edit-line-head > span {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-text-edit-line-original {
+    overflow-wrap: anywhere;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-label);
+    line-height: 1.5;
+}
+
+.canvas-text-edit-line-original del {
+    text-decoration-color: color-mix(in srgb, var(--user-ink-muted) 60%, transparent);
+}
+
+.canvas-text-edit-reset {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--user-ink-muted);
+    cursor: pointer;
+}
+
+.canvas-text-edit-reset:hover {
+    background: var(--modal-surface-raised);
+    color: var(--user-ink);
+}
+
+.canvas-text-edit-reset:focus-visible {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 1px;
+}
+
+@media (max-width: 760px) {
+    .canvas-image-edit {
+        --canvas-image-edit-panel-width: 100%;
+        --canvas-image-edit-height: 44dvh;
+        height: auto;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(260px, var(--canvas-image-edit-height)) auto;
+    }
+
+    .canvas-image-edit-panel {
+        overflow: visible;
+        border-top: var(--stroke-1) solid var(--modal-hairline);
+        border-left: 0;
+    }
+
+    .canvas-image-edit-model {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-text-edit-line {
+        transition: none;
+    }
+}

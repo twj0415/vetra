@@ -1,0 +1,54 @@
+[package]
+name = "vetra-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[features]
+window = ["dep:tauri", "dep:tauri-build"]
+workspace = ["window", "dep:webview2-com", "dep:windows-core", "dep:windows"]
+workspace-fixture = ["workspace"]
+workspace-dev = ["workspace-fixture"]
+update-integrity = ["dep:base64", "dep:minisign-verify", "dep:sha2"]
+windows-release = ["workspace", "update-integrity", "dep:reqwest", "dep:semver", "tokio/fs"]
+test-support = []
+
+[dependencies]
+base64 = { version = "=0.22.1", optional = true }
+dunce = "1.0.5"
+getrandom = "0.3.4"
+minisign-verify = { version = "=0.2.5", optional = true }
+reqwest = { version = "=0.13.4", default-features = false, features = ["native-tls", "stream"], optional = true }
+semver = { version = "=1.0.28", features = ["serde"], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "=0.10.9", optional = true }
+tauri = { version = "=2.11.1", features = ["custom-protocol"], optional = true }
+tokio = { version = "=1.53.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+vetra-desktop-control-contract = { path = "../../backend/contracts/desktop/rust" }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = { version = "=0.38.2", optional = true }
+windows-core = { version = "=0.61.2", optional = true }
+windows = { version = "=0.61.3", features = ["Win32_System_Com", "Win32_UI_Shell_Common"], optional = true }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[build-dependencies]
+serde_json = "1"
+tauri-build = { version = "=2.6.1", optional = true }
+
+[[bin]]
+name = "vetra-desktop"
+path = "src/main.rs"
+required-features = ["window"]
+
+[[bin]]
+name = "vetra-supervisor-fixture"
+path = "tests/support/peer.rs"
+required-features = ["test-support"]
+
+[[bin]]
+name = "vetra-verify-update"
+path = "tools/verify_update.rs"
+required-features = ["update-integrity"]

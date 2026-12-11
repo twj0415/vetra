@@ -1,0 +1,60 @@
+Vetra
+Copyright (C) 2026 Vetra contributors
+
+Vetra-authored material and inherited MIT-licensed material are distributed
+under the terms in LICENSE. Material the Vetra copyright holder previously
+published under other names or terms is relicensed by that holder under the
+same MIT License.
+
+Project scope
+-------------
+
+Vetra is a local-first desktop platform for AI-assisted creation. The desktop
+application uses a React user interface and a Go backend that listens on
+loopback. Projects, canvas state, generated assets, model settings, and task
+state are stored in the user's local workspace.
+
+Upstream source
+---------------
+
+This repository uses the following upstream code and design references.
+
+  影策 (Yingce)
+  Parts of the application derive from this source. Consult the source
+  distribution for its revision and applicable license.
+
+  Infinite Canvas
+  https://github.com/basketikun/infinite-canvas
+  Base version: v0.5.0
+  Base commit: 568f0f1838df8de31fe885a4e130e2f346dd14ab
+
+  Open AI Canvas
+  https://github.com/ddcat-ai/open-ai-canvas
+  Workbench and sequencer design reference: 06905fe69759d8d135ff4e0afd26fef17dda0dde
+  Canvas toolbar layout and image presets: a8fca0fa82d57cc7d692f2d4ae567bbb067354a6
+
+Infinite Canvas is maintained under the basketikun account. Upstream
+authors and contributors retain copyright in their respective contributions.
+The upstream project was relicensed to MIT in commit
+890ba95858bbb13496d23978003716656109abb2. Its copyright and permission notice
+are preserved in LICENSE.
+
+Application foundation
+----------------------
+
+Vetra's application foundation includes the local Go application layer,
+SQLite and local asset persistence, durable generation tasks, provider and
+protocol adapters, the desktop shell, media workflows, timeline tools, the
+local Agent, and canvas and workspace interfaces.
+
+Third-party software and assets
+-------------------------------
+
+Dependencies and bundled assets remain subject to the licenses and notices of
+their respective authors. Important runtime components include
+Tauri, FFmpeg.wasm, Excalidraw, MediaPipe, React, Gin, GORM, and SQLite bindings.
+Provider and product names are used only to identify compatible protocols or
+services and do not imply affiliation or endorsement.
+
+See THIRD_PARTY_NOTICES.md for the audited dependency and bundled-asset
+inventory distributed with the public source snapshot.

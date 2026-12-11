@@ -1,0 +1,445 @@
+/* 助手停靠栏：与版本记录侧栏共用同一套语义 token（--sidebar/--foreground/--border/--muted），
+   保证明暗主题都有真实底色，不会出现透明面板压在画布上。 */
+.canvas-assistant-sidebar {
+    position: relative;
+    flex: 0 0 auto;
+    min-height: 0;
+    border-left: 1px solid var(--border);
+    animation: canvas-assistant-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes canvas-assistant-enter {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .canvas-assistant-sidebar { animation: none; }
+}
+.canvas-assistant-resize {
+    position: absolute;
+    inset-block: 0;
+    left: -4px;
+    width: 9px;
+    cursor: col-resize;
+    z-index: 1;
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+.canvas-assistant-resize:hover,
+.canvas-assistant-resize:focus-visible {
+    background: color-mix(in srgb, var(--ring) 45%, transparent);
+    outline: none;
+}
+.canvas-assistant-panel {
+    --background: var(--canvas-agent-surface, var(--user-page-bg));
+    --foreground: var(--canvas-chrome-ink, var(--user-ink));
+    --card: var(--canvas-agent-input, var(--user-input-bg));
+    --muted: var(--canvas-agent-raised, var(--user-surface-muted));
+    --muted-foreground: var(--canvas-chrome-muted, var(--user-ink-muted));
+    --border: var(--canvas-chrome-border, var(--user-border));
+    --control-focus-ring: var(--user-focus-ring);
+    --ring: var(--user-focus-ring);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--background);
+    color: var(--foreground);
+    /* 画布里的 agent 比首页对话小一档：正文 13px、行高 1.6；辅助信息继续用 --fs-caption。 */
+    --canvas-agent-fs: 13px;
+    --canvas-agent-lh: 1.6;
+    font-size: var(--canvas-agent-fs);
+    overscroll-behavior: contain;
+}
+.canvas-assistant-header {
+    display: flex;
+    align-items: center;
+    gap: var(--canvas-agent-header-gap, 8px);
+    min-height: var(--canvas-agent-header-height, 56px);
+    padding: var(--canvas-agent-header-padding, 12px 16px 12px 20px);
+}
+.canvas-assistant-header h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--canvas-agent-fs);
+    font-weight: 600;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.canvas-assistant-heading { flex: 1; min-width: 0; }
+.canvas-assistant-notice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 11px 16px;
+    background: var(--user-tool-bg);
+    line-height: var(--canvas-agent-lh);
+}
+.canvas-assistant-notice > span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.canvas-assistant-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: var(--canvas-agent-log-padding, 16px 20px 24px);
+    overscroll-behavior: contain;
+}
+.canvas-assistant-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.canvas-assistant-user {
+    align-self: flex-end;
+    max-width: 90%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 13px;
+    border-radius: var(--radius-lg);
+    background: var(--user-message-bg);
+    line-height: var(--canvas-agent-lh);
+    overflow-wrap: anywhere;
+}
+.canvas-assistant-reply {
+    background: var(--user-page-bg);
+    line-height: var(--canvas-agent-lh);
+    font-size: var(--canvas-agent-fs);
+    overflow-wrap: anywhere;
+}
+.canvas-assistant-reply p,
+.canvas-assistant-reply li {
+    text-wrap: pretty;
+}
+.canvas-assistant-reply > :first-child {
+    margin-top: 0;
+}
+.canvas-assistant-reply > :last-child {
+    margin-bottom: 0;
+}
+.canvas-assistant-reply p,
+.canvas-assistant-reply ul,
+.canvas-assistant-reply ol,
+.canvas-assistant-reply pre {
+    margin: 0 0 9px;
+}
+.canvas-assistant-reply ul,
+.canvas-assistant-reply ol {
+    padding-left: 20px;
+    list-style: revert;
+}
+.canvas-assistant-reply li {
+    margin-bottom: 4px;
+}
+.canvas-assistant-reply h1,
+.canvas-assistant-reply h2,
+.canvas-assistant-reply h3 {
+    margin: 12px 0 7px;
+    font-size: var(--canvas-agent-fs);
+    font-weight: 600;
+}
+.canvas-assistant-reply code {
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    font-size: var(--fs-caption);
+}
+.canvas-assistant-reply pre {
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    overflow-x: auto;
+}
+.canvas-assistant-reply pre code {
+    padding: 0;
+    background: none;
+}
+.canvas-assistant-reply a {
+    text-decoration: underline;
+}
+.canvas-assistant-reply blockquote {
+    margin: 0 0 9px;
+    padding-left: 11px;
+    border-left: 2px solid var(--border);
+    color: var(--muted-foreground);
+}
+.canvas-assistant-reply table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+}
+.canvas-assistant-reply th,
+.canvas-assistant-reply td {
+    border: 1px solid var(--border);
+    padding: 5px 9px;
+    text-align: left;
+}
+.canvas-assistant-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 14px;
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    line-height: var(--canvas-agent-lh);
+}
+.canvas-assistant-card strong {
+    font-weight: 600;
+}
+.canvas-assistant-change { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 12px 14px; border-left: 2px solid var(--border); font-size: var(--canvas-agent-fs); }
+.canvas-assistant-change strong { font-weight: 500; }
+.canvas-assistant-feedback { font-size: var(--canvas-agent-fs); line-height: var(--canvas-agent-lh); }
+.canvas-assistant-change .ant-btn { color: var(--muted-foreground); padding-inline: 4px; }
+.canvas-assistant-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.canvas-assistant-meta {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    line-height: 1.5;
+}
+.canvas-assistant-failed {
+    color: var(--destructive);
+    line-height: var(--canvas-agent-lh);
+}
+.canvas-assistant-incomplete {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    color: var(--foreground);
+    line-height: var(--canvas-agent-lh);
+    overflow-wrap: anywhere;
+}
+.canvas-assistant-incomplete strong { font-weight: 500; }
+.canvas-assistant-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 320px;
+    margin: auto;
+    flex-shrink: 0;
+    padding: 20px 0;
+}
+.canvas-assistant-empty h3 { margin: 0 0 8px; font-size: 15px; font-weight: 500; line-height: 1.6; }
+.canvas-assistant-starter {
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    line-height: var(--canvas-agent-lh);
+}
+.canvas-assistant-starter:hover {
+    background: var(--muted);
+}
+.canvas-assistant-composer {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    margin: 0 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--canvas-agent-composer-radius, var(--radius-lg));
+    background: var(--user-input-bg);
+}
+.canvas-assistant-composer:focus-within { border-color: var(--control-focus-ring); }
+.canvas-assistant-composer.is-file-dragging { outline: 2px dashed var(--primary); outline-offset: -3px; }
+.canvas-assistant-drop-feedback { position: absolute; inset: 5px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: var(--foreground); font-size: var(--fs-body); font-weight: 500; text-align: center; pointer-events: none; }
+.canvas-assistant-send.ant-btn { width: 32px; height: 32px; }
+/* 画布 agent 输入框：13px/20px，与面板正文同档；首页的大号输入框规则只作用于 .creation-chat。 */
+.canvas-assistant-input textarea, .canvas-assistant-input [contenteditable] { font-size: var(--canvas-agent-fs) !important; line-height: 20px !important; padding-inline: 2px !important; }
+.canvas-assistant-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.canvas-assistant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: var(--fs-tiny);
+    line-height: 1.7;
+}
+.canvas-assistant-chip button {
+    display: inline-grid;
+    place-items: center;
+    color: inherit;
+}
+.canvas-assistant-input {
+    border: 0;
+    background: transparent;
+    padding: 2px 0;
+}
+.canvas-assistant-input:focus-within {
+    border-color: var(--control-focus-ring);
+}
+.canvas-assistant-composer-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.canvas-assistant-composer-tools { display: flex; align-items: center; gap: 4px; }
+/* 底栏按钮的提示向上弹出会盖住正文区；提示本身不可交互，不能拦住指向输入框的点击与悬停。 */
+.assistant-composer-tooltip { pointer-events: none; }
+.assistant-material-menu { transition-property: opacity !important; }
+@media (prefers-reduced-motion: reduce) { .assistant-material-menu { transform: none !important; } }
+.canvas-assistant-composer-settings { display: flex; flex: 1; min-width: 0; align-items: center; gap: 2px; flex-wrap: wrap; }
+.canvas-assistant-composer-actions { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
+.canvas-assistant-permission-trigger.ant-btn {
+    display: inline-flex;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding-inline: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-permission-trigger.ant-btn:hover { color: var(--foreground); background: var(--muted); }
+.canvas-assistant-permission-option { display: flex; min-width: 220px; align-items: center; justify-content: space-between; gap: 16px; }
+.canvas-assistant-permission-option > span { display: flex; align-items: center; color: var(--muted-foreground); font-size: 12px; }
+.canvas-assistant-attachments { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto; min-width: 0; }
+.canvas-assistant-attachments:empty { display: none; }
+.canvas-assistant-attachment { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--user-surface-raised); border-radius: var(--radius-md); min-width: 0; }
+.canvas-assistant-panel .assistant-attachment-compact { background: var(--user-surface-raised); }
+.canvas-assistant-composer-attachments .assistant-attachment-simple {
+    height: var(--canvas-reference-chip-size, 44px);
+    min-height: var(--canvas-reference-chip-size, 44px);
+}
+.canvas-assistant-composer-attachments .assistant-attachment-image {
+    flex-basis: var(--canvas-reference-chip-size, 44px);
+    width: var(--canvas-reference-chip-size, 44px);
+}
+.canvas-assistant-composer-attachments .assistant-attachment-image .assistant-attachment-thumbnail { border-radius: inherit; }
+.canvas-assistant-composer-attachments .assistant-attachment-image .assistant-attachment-thumbnail img { object-fit: cover; }
+.canvas-assistant-composer-attachments .assistant-attachment-file {
+    display: flex;
+    flex: 0 0 min(160px, 100%);
+    padding: 0 var(--space-6) 0 var(--space-2);
+}
+.canvas-assistant-composer-attachments .assistant-attachment-file .assistant-attachment-file-trigger {
+    display: flex;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    text-align: left;
+}
+.canvas-assistant-composer-attachments .assistant-attachment-file-trigger > svg { flex-shrink: 0; width: var(--space-4); height: var(--space-4); }
+.canvas-assistant-composer-attachments .assistant-attachment-name { color: var(--foreground); }
+.canvas-assistant-composer-attachments .assistant-attachment-thumbnail:focus-visible { outline-offset: -2px; }
+.canvas-assistant-composer-attachments .assistant-attachment-remove.ant-btn {
+    top: 1px;
+    right: 1px;
+    width: var(--space-5, 20px);
+    min-width: var(--space-5, 20px);
+    height: var(--space-5, 20px);
+}
+.canvas-assistant-composer-attachments .assistant-attachment-file .assistant-attachment-remove.ant-btn { top: 50%; translate: 0 -50%; }
+.canvas-assistant-composer-attachments .assistant-attachment-simple:focus-within .assistant-attachment-remove.ant-btn { opacity: 1; pointer-events: auto; }
+@media (hover: none) {
+    .canvas-assistant-composer-attachments .assistant-attachment-remove.ant-btn { opacity: 1; pointer-events: auto; }
+}
+.canvas-assistant-attachment-progress {
+    position: absolute;
+    inset: auto var(--space-1) var(--space-1);
+    height: 3px;
+    overflow: hidden;
+    border-radius: var(--progress-bar-radius);
+    background: var(--muted);
+}
+.canvas-assistant-attachment-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--progress-bar-fill); }
+.canvas-assistant-attachment-progress:not([aria-valuenow]) > span { width: 40%; animation: canvas-assistant-attachment-progress 0.9s ease-in-out infinite alternate; }
+@keyframes canvas-assistant-attachment-progress { to { transform: translateX(150%); } }
+@media (prefers-reduced-motion: reduce) {
+    .canvas-assistant-attachment-progress:not([aria-valuenow]) > span { animation: none; }
+}
+.canvas-assistant-attachment-retry.ant-btn, .canvas-assistant-attachment-invalid {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    inset: auto auto 1px 1px;
+    width: var(--space-5);
+    min-width: var(--space-5);
+    height: var(--space-5);
+    padding: 0;
+    border-radius: var(--r-full);
+    background: var(--card);
+    color: var(--destructive);
+}
+.canvas-assistant-attachment-retry.ant-btn:not(:disabled):hover { background: var(--muted); color: var(--destructive); }
+.canvas-assistant-composer-attachments .assistant-attachment-file:has(.canvas-assistant-attachment-retry, .canvas-assistant-attachment-invalid) { padding-right: var(--canvas-reference-chip-size, 44px); }
+.assistant-attachment-file .canvas-assistant-attachment-retry.ant-btn, .assistant-attachment-file .canvas-assistant-attachment-invalid { inset: 50% var(--space-5) auto auto; translate: 0 -50%; }
+.canvas-assistant-attachment-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.canvas-assistant-attachment-heading > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-assistant-attachment img, .canvas-assistant-attachment video { display: block; width: 100%; max-height: 110px; object-fit: contain; border-radius: var(--radius-sm); }
+.canvas-assistant-attachment audio { display: block; width: 100%; height: 32px; }
+.canvas-assistant-attachment-range { display: flex; align-items: center; gap: 6px; }
+.canvas-assistant-attachment-range .ant-input-number { min-width: 0; flex: 1; }
+.canvas-assistant-picker { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; padding: 8px; background: var(--muted); border-radius: var(--radius-md); }
+.canvas-assistant-picker button { text-align: left; padding: 6px; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.canvas-assistant-picker button[aria-pressed="true"] { background: var(--muted); font-weight: 500; }
+.canvas-assistant-model {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-model.ant-select {
+    max-width: calc(100% - 48px);
+}
+.canvas-assistant-panel button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.canvas-assistant-panel button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+/* 助手刚改过的节点在画布上短暂点亮，用户不用自己找它们在哪。 */
+.canvas-assistant-touched {
+    outline: 2px solid var(--cn-active-stroke, var(--ring));
+    outline-offset: 4px;
+    border-radius: var(--radius-md);
+}
+.canvas-assistant-touched::after {
+    content: "助手";
+    position: absolute;
+    top: -9px;
+    left: 8px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--cn-active-stroke, var(--ring));
+    color: var(--background);
+    font-size: var(--fs-tiny);
+    line-height: 1.7;
+    pointer-events: none;
+}

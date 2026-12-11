@@ -1,0 +1,1613 @@
+openapi: 3.0.3
+info:
+  title: vetra HTTP API
+  version: "1.0.0"
+  description: |
+    路径前缀是 `/api`。前后端一起发布，不按路径做 API 版本。
+
+    业务 JSON 信封为 `{ code, data, msg, reason }`。`code === 0` 表示成功；失败时 HTTP status 与
+    `code` 都表达失败。`code` 默认等于 HTTP 状态；同一状态下的细分原因使用 `status*100+n`
+    （例如 40301 配额、42901 限流）。机器判断请用 `reason`，不要解析 `msg`。
+
+    TypeScript 调用面仍是 `web/src/services/api` 的 `http` 模块，不从本规范生成客户端。
+servers:
+  - url: /api
+security:
+  - sessionCookie: []
+tags:
+  - name: meta
+  - name: auth
+  - name: projects
+  - name: canvas
+  - name: resources
+  - name: tasks
+  - name: diagnostics
+  - name: assets
+  - name: admin
+  - name: agent-ops
+  - name: assistant
+  - name: creation-conversations
+  - name: skills
+  - name: inspirations
+paths:
+  /skills/favorites:
+    get:
+      tags: [skills]
+      summary: 读取当前用户的常用技能 ID
+      responses:
+        "200":
+          description: 信封 data.skillIds 为可见的常用技能 ID 数组
+        "403":
+          description: 无法确定当前工作区
+  /skills/{id}/favorite:
+    put:
+      tags: [skills]
+      summary: 加入或移出常用，不改变技能可用性
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: 信封 data.enabled 为保存后的常用状态
+        "400":
+          description: 参数无效或技能不存在
+        "403":
+          description: 无权操作该技能
+  /skills/favorites/import:
+    post:
+      tags: [skills]
+      summary: 一次性迁入浏览器旧常用，不覆盖已有关系
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skillIds]
+              properties:
+                skillIds:
+                  type: array
+                  maxItems: 2000
+                  items: { type: string }
+      responses:
+        "200":
+          description: 信封 data.skillIds 为迁入后的常用 ID 数组，不存在或不可见的 ID 被过滤
+        "400":
+          description: 参数无效或数量超限
+        "403":
+          description: 无法确定当前工作区
+  /skills/install/github:
+    post:
+      tags: [skills]
+      summary: 从公开 GitHub 仓库手动导入本地技能
+      description: 解析分支或标签的提交并保存本地技能包，不启动自动更新。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri, description: 公开 GitHub 仓库或 tree 目录地址 }
+                ref: { type: string, description: 分支、标签或提交，缺省使用默认分支 }
+                subdir: { type: string, description: 包含 SKILL.md 的技能目录 }
+                tag: { type: string, enum: [drama, ecommerce, creative, social, others] }
+      responses:
+        "200":
+          description: 信封 data.skill 为已保存的本地技能，包含来源和固定版本
+        "400":
+          description: GitHub 地址或技能包无效
+        "403":
+          description: 无法确定当前工作区
+        "429":
+          description: GitHub API 访问限流
+        "502":
+          description: GitHub 读取或下载失败
+        "504":
+          description: GitHub 请求超时
+  /skills/{id}/sync:
+    post:
+      tags: [skills]
+      summary: 手动更新自有 GitHub 技能
+      description: 内容变化才创建新版本，保留旧包与本地名称、简介、分类；失败保留当前版本。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data.skill 为更新后的技能；内容不变时 versionId 不变
+        "400":
+          description: 技能不存在、不是 GitHub 来源或技能包无效
+        "403":
+          description: 技能不属于当前工作区
+        "429":
+          description: GitHub API 访问限流
+        "502":
+          description: GitHub 读取或下载失败
+        "504":
+          description: GitHub 请求超时
+  /business/tools:
+    get:
+      tags: [agent-ops]
+      summary: Discover mounted business tools available to external clients
+      description: |
+        A registered external client uses X-vetra-Client and its Bearer token.
+        The response lists mounted business handlers and their method, path, query,
+        body schemas, readOnly flag, and generation cost hints. External clients
+        manage execution approval. Identity, ownership, balance, validation and
+        revision checks still run in the existing handlers. Legacy read-only
+        credentials cannot execute writes. A listed handler may return
+        FeatureUnavailable when its feature is disabled.
+      parameters:
+        - in: header
+          name: X-vetra-Client
+          required: true
+          schema: { type: string }
+        - in: header
+          name: Authorization
+          required: true
+          description: Bearer registered-client token
+          schema: { type: string }
+      responses:
+        "200":
+          description: Envelope data contains tools, readOnly, authentication and approval
+        "403":
+          description: Invalid client, forbidden origin or unavailable local identity
+  /projects/{id}/chapter-apply-receipts:
+    get:
+      tags: [projects]
+      summary: 查询章节生成结果的持久化写入回执
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: taskIds
+          description: 逗号分隔的生成任务 ID，最多 100 个
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data.receipts 含 taskId、op、kind、applied；只返回本项目已提交回执
+        "404":
+          description: 项目不存在或不属于当前用户
+        "500":
+          description: 回执无法读取，不推断结果已应用
+  /creation-conversations:
+    get:
+      tags: [creation-conversations]
+      summary: 列出当前工作区未删除的创作对话
+      description: 返回已提交对话文档与墓碑 ID。IndexedDB 不是提交事实。每条记录附带派生的 status、unread、lastActiveAt、lastViewedAt、archivedAt，并按 lastActiveAt 倒序；状态由轮次与任务聚合推导，不落库。
+      responses:
+        "200":
+          description: 信封 data 为 conversations 与 deletedIds
+    post:
+      tags: [creation-conversations]
+      summary: 新建一条创作助手对话
+      description: 仅可信 UI。创建空的 Durable 助手对话记录，不发送消息，不启动模型。
+      responses:
+        "200":
+          description: 信封 data 为新建的对话记录
+        "403":
+          description: 不是可信 UI
+  /creation-conversations/summary:
+    get:
+      tags: [creation-conversations]
+      summary: 读取未读与执行中的会话计数
+      description: 供侧栏角标使用，不含已归档会话；unread 与列表派生状态同源。
+      responses:
+        "200":
+          description: 信封 data 为 unread 与 running
+  /creation-conversations/{id}/read:
+    post:
+      tags: [creation-conversations]
+      summary: 标记会话结果为已查看
+      description: 推进 lastViewedAt、清除未读，并把已完成、失败和待核对回落为 idle；running 不清除。重复调用幂等，不推进 revision 或 updated_at。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为更新后的对话记录
+        "404":
+          description: 不存在或已删除
+  /creation-conversations/{id}/archive:
+    post:
+      tags: [creation-conversations]
+      summary: 归档会话，从默认列表隐藏
+      description: 归档可撤销，不是删除。存在 open 轮次或非终态任务时拒绝。不推进 revision 或 updated_at。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为已归档的对话记录
+        "404":
+          description: 不存在或已删除
+        "409":
+          description: 会话仍在执行，要求先停止
+  /creation-conversations/{id}/unarchive:
+    post:
+      tags: [creation-conversations]
+      summary: 取消会话归档
+      description: 只清除 archived_at，对未归档会话幂等。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为取消归档的对话记录
+        "404":
+          description: 不存在或已删除
+  /creation-conversations/import:
+    post:
+      tags: [creation-conversations]
+      summary: 按稳定操作标识导入本地历史对话
+      description: 仅在没有后端记录或墓碑时导入；同一 operationId 与哈希可重放。
+      responses:
+        "200":
+          description: 信封 data 含 imported 与对话记录
+        "409":
+          description: 同一操作标识对应不同内容
+  /creation-conversations/{id}:
+    get:
+      tags: [creation-conversations]
+      summary: 读取一条未删除的创作对话
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为 revision 与 document
+        "404":
+          description: 不存在或已删除
+    put:
+      tags: [creation-conversations]
+      summary: 按 expectedRevision 提交一条创作对话
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 新 revision
+        "409":
+          description: 版本冲突或墓碑拒绝复活
+    patch:
+      tags: [creation-conversations]
+      summary: 按 expectedRevision 重命名创作对话
+      description: 仅可信 UI。请求体只接受 expectedRevision 与 title（最多 4 KiB，拒绝未知字段）。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedRevision, title]
+              properties:
+                expectedRevision: { type: integer }
+                title: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为更新后的对话记录
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 不存在或已删除
+        "409":
+          description: 版本冲突
+    delete:
+      tags: [creation-conversations]
+      summary: 为创作对话写入墓碑
+      description: 不删除关联任务或素材。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: expectedRevision
+          schema: { type: integer }
+      responses:
+        "200":
+          description: 墓碑已写入
+  /creation-conversations/{id}/generate:
+    post:
+      tags: [creation-conversations]
+      summary: 按输入区参数直接提交图片或视频任务
+      description: 仅可信 UI；点击生成即授权。复用现有签名、归属和任务准入校验。相同请求标识返回原回执，更换草稿内容或已封存请求返回冲突。请求体最多 2 MiB。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clientRequestId, draft, request]
+              properties:
+                clientRequestId: { type: string, minLength: 1, maxLength: 80 }
+                draft:
+                  type: object
+                  required: [conversationId, kind, prompt, model, count]
+                  properties:
+                    id: { type: string, enum: [""] }
+                    expectedRevision: { type: integer, enum: [0] }
+                    conversationId: { type: string }
+                    kind: { type: string, enum: [image, video] }
+                    prompt: { type: string, minLength: 1 }
+                    model: { type: string, minLength: 1 }
+                    count: { type: integer, minimum: 1, maximum: 15, description: 视频固定为 1 }
+                    useDefaultCount: { type: boolean, enum: [false] }
+                    options: { type: object, additionalProperties: { type: string } }
+                    references: { type: array, items: { type: string } }
+                request:
+                  type: object
+                  description: 现有媒体任务协议 payload，服务端校验与 draft 一致，凭据沿用既有保护
+                  additionalProperties: true
+      responses:
+        "200":
+          description: 信封 data 含 run 与 submissions，任务回执脱敏
+        "400":
+          description: 参数或请求体无效
+        "403":
+          description: 不是可信 UI 或资源不可访问
+        "404":
+          description: 会话不存在或无权访问
+        "409":
+          description: 会话已删除、参数快照冲突、原请求已封存或原子准入失败
+  /creation-conversations/{id}/generation-requests/{requestId}:
+    get:
+      tags: [creation-conversations]
+      summary: 只读查询原生成请求回执
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200":
+          description: 原 run 与 submissions，已绑定项包含归属校验后的 task 状态和逐项 outputs，不创建任务
+        "404":
+          description: 会话可用但原请求尚无运行记录时 reason 为 creation_request_pending；会话不存在或无权访问时为 not_found
+        "409":
+          description: 会话已删除或不是助手对话
+  /creation-conversations/{id}/generation-requests/{requestId}/resolve:
+    post:
+      tags: [creation-conversations]
+      summary: 核对未知生成请求，封存尚未准入的原请求
+      description: 仅可信 UI。与提交串行；已提交返回原任务，未提交创建或取消原记录后返回 cancelled，阻止迟到请求在新请求开启后执行。不会生成媒体。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "200":
+          description: 已提交原回执或已封存记录
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 会话不存在或无权访问
+        "409":
+          description: 会话已删除或不是助手对话
+  /creation-runs/{id}:
+    get:
+      tags: [creation-conversations]
+      summary: 读取创作操作及逐项任务状态
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 含 run 与 submissions；已绑定项的 task 包含生命周期、结果状态和逐项 outputs
+        "404":
+          description: 操作不存在或不属于当前用户
+    patch:
+      tags: [creation-conversations]
+      summary: 按 revision 保存创作操作
+      description: 仅可信 UI。请求体最多 2 MiB。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为更新后的操作
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 操作不存在或不属于当前用户
+        "409":
+          description: 版本冲突
+  /creation-runs/{id}/submissions/{submissionId}/outputs/{outputIndex}:
+    delete:
+      tags: [creation-conversations]
+      summary: 移除创作操作中已入库的单项作品
+      description: 仅可信 UI。校验操作、提交、任务归属和业务引用；事务写入 removed 标记并清理素材记录。重复移除幂等，保留原任务和资源文件，不发起生成。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: submissionId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: outputIndex
+          required: true
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: 信封 data 为更新后的任务；对应 outputs 项保留序号并带 removed 为 true
+        "400":
+          description: 输出序号无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 操作、提交或作品不存在或不属于当前用户
+        "409":
+          description: 作品仍被引用、提交已撤销、任务尚未成功或作品尚未入库
+  /creation-conversations/{id}/drafts:
+    get:
+      tags: [creation-conversations]
+      summary: 分页读取对话中的生成记录
+      description: 每页最多 100 条，按创建时间从新到旧取；beforeDraftId 指向上一页最早一条时读取更早的记录。已绑定项的 task 经过归属校验并脱敏。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: beforeDraftId
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为 run 与 submissions 列表
+        "404":
+          description: 会话不存在或无权访问
+        "409":
+          description: 会话已删除或不是助手对话
+  /creation-drafts/{id}/{action}:
+    post:
+      tags: [creation-conversations]
+      summary: 报价、确认或取消一条对话生成草稿
+      description: 仅可信 UI。prepare 返回参数快照与费用说明，不创建任务；confirm 按快照哈希提交任务；cancel 按 revision 取消尚未执行的草稿。请求体最多 2 MiB。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: action
+          required: true
+          schema: { type: string, enum: [prepare, confirm, cancel] }
+      responses:
+        "200":
+          description: prepare 返回报价；confirm 返回脱敏任务列表；cancel 返回更新后的记录
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 草稿不存在或不属于当前用户
+        "409":
+          description: 快照或版本冲突，或对话已删除
+  /creation-runs:
+    get:
+      tags: [creation-conversations]
+      summary: 列出当前用户最近更新的创作操作
+      description: 最多 100 条，按更新时间倒序。
+      responses:
+        "200":
+          description: 信封 data 为创作操作列表
+    post:
+      tags: [creation-conversations]
+      summary: 新建创作操作
+      description: 仅可信 UI。请求体最多 2 MiB。
+      responses:
+        "200":
+          description: 信封 data 为新建的创作操作
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+  /creation-runs/{id}/{action}:
+    post:
+      tags: [creation-conversations]
+      summary: 推进创作操作的执行租约、方案、执行与画布交接
+      description: 仅可信 UI。claim、heartbeat、release 管理执行租约（executionEpoch 与 owner）；proposal-approve、proposal-invalidate 处理方案；execute 执行已批准的提交；canvas 为操作建立画布；canvas-commit 提交画布结果。请求体最多 2 MiB，版本或租约不符时拒绝。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: action
+          required: true
+          schema: { type: string, enum: [claim, heartbeat, release, proposal-approve, proposal-invalidate, execute, canvas, canvas-commit] }
+      responses:
+        "200":
+          description: 信封 data 为更新后的操作或执行结果
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 操作不存在或不属于当前用户
+        "409":
+          description: 版本、租约或状态冲突
+  /creation-runs/{id}/submissions/{action}:
+    post:
+      tags: [creation-conversations]
+      summary: 准备或批准创作操作的生成提交
+      description: 仅可信 UI。prepare 生成待批准的提交与参数快照；approve 批准后才能 execute。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: action
+          required: true
+          schema: { type: string, enum: [prepare, approve] }
+      responses:
+        "200":
+          description: 信封 data 为更新后的操作与提交
+        "400":
+          description: 请求体无效
+        "403":
+          description: 不是可信 UI
+        "404":
+          description: 操作不存在或不属于当前用户
+        "409":
+          description: 版本或状态冲突
+  /creation-runs/{id}/canvas-snapshot:
+    get:
+      tags: [creation-conversations]
+      summary: 读取创作操作关联画布的快照
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为画布快照
+        "404":
+          description: 操作或画布不存在或不属于当前用户
+  /canvas-folders:
+    get:
+      tags: [canvas]
+      summary: 列出当前用户的画布文件夹
+      responses:
+        "200":
+          description: 信封 data.folders 为文件夹列表，封面为资源 ID
+  /canvas-folders/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      tags: [canvas]
+      summary: 创建或更新画布文件夹
+      description: 已删除的文件夹 ID 不能重新导入。封面必须是当前用户已就绪的资源。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder]
+              properties:
+                folder:
+                  type: object
+                  required: [name]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    coverResourceId: { type: string }
+      responses:
+        "200":
+          description: 信封 data.folder 为保存后的文件夹
+        "400":
+          description: 名称、ID 或封面资源不合法
+        "409":
+          description: 文件夹已删除，不能用原 ID 重建；本地草稿由前端保留并决定恢复方式
+    delete:
+      tags: [canvas]
+      summary: 删除画布文件夹并清空画布归属
+      description: 删除会递增仍指向该文件夹的画布 revision，并更新画布正文中的 folderId。重复删除已删除的文件夹返回成功。
+      responses:
+        "200":
+          description: 信封 data.id 为已删除的文件夹
+        "404":
+          description: 文件夹不存在或不属于当前用户
+  /inspirations:
+    get:
+      tags: [inspirations]
+      summary: 列出当前工作区的灵感作品
+      description: 按 updatedAt 倒序返回。图片只保存资源引用，字节仍由 /resources/{id}/file 提供。
+      responses:
+        "200":
+          description: 信封 data.inspirations 为灵感作品列表
+    post:
+      tags: [inspirations]
+      summary: 新建灵感作品
+      description: 封面与参考图必须是当前用户已就绪的资源；mimeType 和 size 由服务端按资源记录回填。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspirationPayload"
+      responses:
+        "200":
+          description: 信封 data.inspiration 为保存后的作品
+        "400":
+          description: 名称为空/超长、图片资源未就绪或不属于当前用户、技能或创作设置不合法
+  /inspirations/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    put:
+      tags: [inspirations]
+      summary: 全量更新灵感作品
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InspirationPayload"
+      responses:
+        "200":
+          description: 信封 data.inspiration 为保存后的作品
+        "400":
+          description: 字段不合法或图片资源不可用
+        "404":
+          description: 作品不存在或不属于当前用户（reason 为 not_found）
+    delete:
+      tags: [inspirations]
+      summary: 删除灵感作品
+      description: 只删除作品记录，关联技能、素材和已填入的草稿不受影响。
+      responses:
+        "200":
+          description: 信封 data.id 为已删除的作品 ID
+        "404":
+          description: 作品不存在或不属于当前用户
+  /canvas-projects/{id}/drawings:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [canvas]
+      summary: 列出画布下的画板摘要（不含快照正文）
+      responses:
+        "200":
+          description: 信封 data.drawings 为画板摘要
+        "404":
+          description: 画布不存在或无权访问
+  /canvas-projects/{id}/drawings/{drawingId}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+      - in: path
+        name: drawingId
+        required: true
+        schema: { type: string }
+    get:
+      tags: [canvas]
+      summary: 读取画板快照与 revision
+      responses:
+        "200":
+          description: 信封 data.drawing 含 snapshot、revision 与预览/成品资源 ID
+        "404":
+          description: 画布或画板不存在
+    put:
+      tags: [canvas]
+      summary: 按 revision 保存画板快照
+      description: 新建传 revision 0，更新传读取到的版本；成功原子加 1。丢失应答后用同一请求重试会回放已提交结果。已删除的画板不能用原 ID 重新导入；前端应保留可恢复草稿并决定恢复方式，不得自动按原 ID 写回。请求体上限为账号画布和素材数据上限加 JSON 信封余量，写入按同一上限核算字节，没有单独的 8MB 画板上限。预览和成品必须是当前用户已就绪的资源 ID。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [drawing]
+              properties:
+                drawing:
+                  type: object
+                  required: [revision]
+                  properties:
+                    drawingId: { type: string }
+                    engine: { type: string }
+                    revision: { type: integer, format: int64, minimum: 0 }
+                    snapshot: { type: object }
+                    previewResourceId: { type: string }
+                    render:
+                      type: object
+                      properties:
+                        resourceId: { type: string }
+      responses:
+        "200":
+          description: 信封 data.drawing 返回递增后的 revision
+        "400":
+          description: 画板、引擎或资源引用不合法，或 JSON 无法解析
+        "403":
+          description: 账号画布和素材数据已达上限
+        "409":
+          description: 版本冲突，或画板已删除不能用原 ID 重新导入；reason 为 conflict 表示 CAS，failed_precondition 表示已删除。已删除时前端保留可恢复草稿，不自动按原 ID 写回
+        "428":
+          description: 缺少 revision
+    delete:
+      tags: [canvas]
+      summary: 删除画板快照
+      description: 删除写入墓碑并释放预览/成品资源引用。重复删除已删除的画板返回成功。
+      responses:
+        "200":
+          description: 信封 data.id 为已删除的画板
+        "404":
+          description: 画布或画板不存在
+  /canvas-projects/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      tags: [canvas]
+      summary: 读取当前用户画布内容和 revision
+      responses:
+        "200":
+          description: 信封 data.project 包含完整画布及服务端 revision
+        "404":
+          description: 画布不存在或不属于当前用户
+    put:
+      tags: [canvas]
+      summary: 按 revision 保存画布内容
+      description: 新建传 revision 0，更新传读取到的版本；成功原子加 1。忽略客户端 viewport 和 remoteContentHash，updatedAt 由服务端生成。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project]
+              properties:
+                project:
+                  type: object
+                  required: [id, revision]
+                  properties:
+                    id: { type: string }
+                    revision: { type: integer, format: int64, minimum: 0 }
+                  additionalProperties: true
+      responses:
+        "200":
+          description: 信封 data.project 返回摘要及递增后的 revision
+        "400":
+          description: 请求、版本或素材引用不合法
+        "409":
+          description: 版本或资源状态冲突，原内容未被覆盖；保留草稿后加载最新版
+        "428":
+          description: 缺少 revision，需刷新客户端并重新读取
+  /canvas-projects/{id}/history:
+    get:
+      tags: [canvas]
+      summary: 读取当前画布版本与最近 20 份历史摘要
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 包含 currentRevision 和 snapshots；每项含 id、revision、title、nodeCount、connectionCount、payloadBytes、reason、contentUpdatedAt、createdAt，不含正文
+        "404":
+          description: 画布不存在或无权访问
+  /canvas-projects/{id}/history/{snapshotId}:
+    get:
+      tags: [canvas]
+      summary: 按需读取历史正文
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: snapshotId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 信封 data 包含 snapshot 摘要和 project 正文
+        "404":
+          description: 画布或快照不存在、已过期或无权访问
+  /canvas-projects/{id}/history/{snapshotId}/restore:
+    post:
+      tags: [canvas]
+      summary: 备份当前内容并将历史内容恢复为新版本
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: snapshotId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: 信封 data.project 返回恢复后的摘要及新 revision；当前 ID、归属与项目关联保留
+        "404":
+          description: 画布或快照不存在、已过期或无权访问
+        "409":
+          description: 当前版本或素材状态已变化，恢复未执行
+        "428":
+          description: 缺少当前 revision
+  /ops:
+    get:
+      tags: [agent-ops]
+      summary: 列出调用者身份可用的操作描述（含 JSON Schema）
+      description: |
+        能力模式只由调用者身份决定：已登记客户端的模式来自服务端登记，请求体或查询参数都不能提升权限。
+        只读客户端只会拿到 readOnly 操作；写操作在 /ops/{op} 上仍按登记权限强制拒绝。
+      responses:
+        "200":
+          description: 信封 data.ops 为操作描述数组，data.readOnly 表示本次调用的能力模式
+        "403":
+          description: 非本机同源，或身份不足（缺少已登记客户端凭据与 owner 凭据）
+  /ops/{op}:
+    post:
+      tags: [agent-ops]
+      summary: 执行单个操作（CLI、MCP 与内置 pi 会话共用）
+      description: |
+        写操作必须提供 opId 作为幂等键：同一 opId 同参数回读原结果，不同参数返回冲突。
+        写操作还必须在 params 里带上读取时的 expectedRevision：缺少或已过期都会被拒绝，
+        不会覆盖别人刚写入的内容。字段落点由画布能力描述符声明（例如生成类节点的可编辑
+        提示词落在 metadata.composerContent），操作层不自行拼文档形状。
+      parameters:
+        - name: op
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 操作 ID，例如 canvas.get、canvas.nodes.create、canvas.node.update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                opId:
+                  type: string
+                  description: 写操作的幂等键；只读操作不接受该字段
+                params:
+                  type: object
+                  description: 操作参数，形状以 GET /ops 返回的 JSON Schema 为准
+      responses:
+        "200":
+          description: 信封 data 为操作结果；data.replayed=true 表示命中了幂等回放
+        "400":
+          description: 参数错误；reason=unsupported_field 表示该节点类型没有这个可编辑字段（整批不写）
+        "409":
+          description: 同一 opId 用于不同请求内容，或 revision 已过期（reason=stale_revision）
+        "412":
+          description: 缺少读取时的 expectedRevision
+        "403":
+          description: 只读客户端尝试写操作（reason=read_only_client），或身份不足
+  /assistant/status:
+    get:
+      tags: [assistant]
+      security: []
+      summary: 内置创作助手宿主状态（免身份、不含凭据）
+      responses:
+        "200":
+          description: 信封 data 为 { available, reason?, url?, health? }；未就绪时给出明确原因
+  /assistant/ui-session:
+    post:
+      tags: [assistant]
+      summary: 签发短期限 UI 会话凭据
+      description: 需本机同源，并出示 owner 凭据（或本机显式的开发引导开关）。
+      responses:
+        "200":
+          description: 信封 data.token 为绑定当前 owner 的短期限凭据，data.expiresAt 为到期时间；只应保存在内存里并在到期前续签
+        "403":
+          description: 非本机同源，或既没有 owner 凭据也没有显式本地引导
+  /assistant/chat:
+    post:
+      tags: [assistant]
+      summary: 流式对话（NDJSON）
+      description: |
+        请求头 X-vetra-Ui-Session 由 /assistant/ui-session 签发。响应为 NDJSON：
+        若干 text_delta 增量，最后恰好一条 turn_end 结算（含 reply、toolCalls、error、cancelled）。
+        宿主凭据与模型密钥由后端注入，浏览器不接触。
+        X-vetra-Turn-Admission 响应头为 rejected（尚未尝试创建业务轮次）、unknown（已尝试创建）或 admitted（已创建）。
+        admitted 同时携带 X-vetra-Turn-Id，值为持久业务轮次 ID；接纳与会话流事件、轮次完成分别判定。
+        只有 rejected 可以确认未接纳；缺少标记、网络故障或接纳后失败仍需读取回执。续签凭据不会重放消息。
+        questionAnswer 绑定原 turnId、questionId，可带 workItemId、revision、optionId 和原始 text；部分回答保持等待，重复请求按身份校验。
+        projectRules 由后端按用户和业务范围重建。上下文快照只公开版本、摘要与预算元数据，不返回 canonicalJSON 正文。
+      responses:
+        "200":
+          description: application/x-ndjson 事件流
+        "403":
+          description: 缺少或过期的 UI 会话凭据
+        "503":
+          description: 宿主未配置或不可达（reason=host_token_missing / host_unreachable）
+  /assistant/questions/cancel:
+    post:
+      tags: [assistant]
+      summary: 取消一组澄清问题中尚未回答的问题
+      description: |
+        需要 UI 会话凭据、写权限和对应范围的访问权限。
+        画布传 canvasId，创作对话传 scope。重复取消可读回已取消的问题 ID。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, turnId, groupId]
+              properties:
+                canvasId:
+                  type: string
+                scope:
+                  type: object
+                  required: [kind, id]
+                  properties:
+                    kind:
+                      type: string
+                      enum: [creation, canvas]
+                    id:
+                      type: string
+                sessionId:
+                  type: string
+                turnId:
+                  type: string
+                groupId:
+                  type: string
+      responses:
+        "200":
+          description: 信封 data.questionIds 为已取消的问题 ID 列表
+        "400":
+          description: 缺少范围或标识参数
+        "403":
+          description: 缺少有效凭据或写权限
+        "404":
+          description: 找不到对应范围或会话
+        "409":
+          description: 原问题已失效，或当前会话仍在运行
+  /assistant/cancel:
+    post:
+      tags: [assistant]
+      summary: 取消指定画布正在进行的回合
+      description: 需要写权限，并且 canvasId 必须属于当前工作区。只读客户端不能取消。
+      responses:
+        "202":
+          description: 已受理取消
+        "403":
+          description: 只读客户端，或缺少写权限
+        "404":
+          description: 画布不存在或不属于当前工作区，或该画布没有正在进行的会话
+  /assistant/host/config:
+    get:
+      tags: [assistant]
+      summary: 读取宿主配置（需 owner 凭据 + 本机同源）
+      responses:
+        "200":
+          description: 信封 data 为 { config, configured, supervisorRunning }
+        "403":
+          description: 缺少 owner 凭据
+    put:
+      tags: [assistant]
+      summary: 写入宿主配置（当前文本模型与宿主启动命令）
+      description: 只写入本机配置文件；启动命令永远不来自请求体。
+      responses:
+        "200":
+          description: 信封 data.config 为写入后的配置
+        "403":
+          description: 缺少 owner 凭据
+  /assistant/host/start:
+    post:
+      tags: [assistant]
+      summary: 启动内置宿主（需 owner 凭据 + 本机同源）
+      responses:
+        "200":
+          description: 信封 data.pid 为本进程启动的宿主进程号
+        "503":
+          description: 未配置启动命令（reason=host_command_missing）或启动失败
+  /assistant/host/stop:
+    post:
+      tags: [assistant]
+      summary: 停止本进程启动的内置宿主
+      description: 只停止本进程启动过的子进程；应用关闭时会自动执行同样的清理。
+      responses:
+        "200":
+          description: 信封 data.stopped=true
+  /openapi.yaml:
+    get:
+      tags: [meta]
+      security: []
+      summary: 本 OpenAPI 文档
+      responses:
+        "200":
+          description: OpenAPI 3.0 YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /admin/channels/{id}/duplicate:
+    post:
+      tags: [admin]
+      summary: 复制系统渠道
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: 当前登录会话
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: 登录并设置会话 Cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+  /projects:
+    get:
+      tags: [projects]
+      summary: 短剧项目列表
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      tags: [projects]
+      summary: 创建短剧项目
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+  /resources:
+    get:
+      tags: [resources]
+      summary: 当前用户资源列表
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+    post:
+      tags: [resources]
+      summary: 上传资源文件
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "403":
+          description: 配额用尽（code=40301, reason=quota_exceeded）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /resources/{id}/playback:
+    post:
+      tags: [resources]
+      summary: 按需准备当前用户视频预览
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /resources/playback-cache:
+    delete:
+      tags: [resources]
+      summary: 清理当前用户已完成的视频预览缓存
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+  /resources/{id}/file:
+    get:
+      tags: [resources]
+      summary: 读取资源二进制（非 JSON 信封）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 文件流
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /timeline/render-plan:
+    post:
+      tags: [tasks]
+      summary: 编译时间线语义渲染计划
+      description: |
+        只读规划：根据时间线快照与不透明源元数据返回版本化语义计划。
+        不排队、不落盘、不计费，不接受 ffmpeg 参数或本地路径。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /timeline/renders:
+    post:
+      tags: [tasks]
+      summary: 创建本机时间线渲染任务
+      description: 接收时间线快照与输出选项（宽高、帧率、采样率、是否烧录字幕）。选项写入任务输入，由本机 ffmpeg 按语义计划执行。可选 clientOperationId：同一确认重复提交回读原任务。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+  /timeline/transcriptions:
+    post:
+      tags: [tasks]
+      summary: 创建本机字幕转写任务
+      description: 接收待转写素材编号和可选语言。只接受当前用户已上传完成的音视频。使用本地 whisper.cpp，非空 model 参数会被拒绝。可选 clientOperationId：同一确认重复提交回读原任务。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+  /request-logs:
+    get:
+      tags: [diagnostics]
+      summary: 查询当前用户的模型请求日志
+      description: 默认返回最近 30 天的分页记录，包含文本对话和媒体生成。capability 表示文本、图片、视频或音频；origin 表示画布、创作、项目或模型测试，无法确认的历史来源不推断。source 区分 assistant-runtime 与 backend-task。列表不包含请求或响应正文；所有记录按当前用户隔离，并排除内部轮询与下载请求。
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 200 }
+        - in: query
+          name: capability
+          schema: { type: string, enum: [text, image, video, audio] }
+        - in: query
+          name: origin
+          schema: { type: string, enum: [canvas, creation, project, test] }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /model-call-health:
+    get:
+      tags: [diagnostics]
+      summary: 查询当前用户各渠道模型的最近调用结果
+      description: 统计当前用户最近 30 天 create 请求的最终结果，不含轮询和下载。绑定生成任务且模型与任务所选模型一致的请求按任务最终状态计，同一任务只算一次，排队、执行中和已取消的任务不计入；后端任务日志缺少本地渠道 ID 时按任务模型值 channelId::model 归属渠道。其他请求按自身成功或失败计入。models 按渠道 ID 与上游模型名聚合，channels 按渠道 ID 聚合；recentResults 最多 10 项，按时间从旧到新，true 为成功。sampleCount24h 与 successCount24h 为近 24 小时次数。该结果只描述历史调用，不影响路由或可用性判断。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "401":
+          $ref: "#/components/responses/Error"
+  /request-logs/{id}:
+    get:
+      tags: [diagnostics]
+      summary: 读取模型请求日志详情
+      description: 只返回当前用户的记录。请求和响应正文来自服务端已脱敏的日志副本。errorCode 为内部分类，errorReason 与 errorAction 为中文原因及处理建议；providerErrorCode 为独立的上游错误码。仅详情返回 providerErrorMessage，来自已脱敏的上游错误说明，最多 240 字符；未收到或未记录时为空，不补造历史详情。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "404":
+          description: 记录不存在或无权访问
+    delete:
+      tags: [diagnostics]
+      summary: 删除当前用户的模型请求日志
+      description: 仅删除当前用户的记录。仍在执行或被任务恢复流程引用的记录不可删除。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "404":
+          description: 记录不存在或无权访问
+        "409":
+          description: 记录仍在执行或被任务恢复流程引用
+  /request-logs/batch-delete:
+    post:
+      tags: [diagnostics]
+      summary: 批量删除当前用户的模型请求日志
+      description: 一次接受 1 至 100 个日志 ID，重复 ID 合并。全部记录校验归属与任务引用后，在同一事务中删除；任一记录不可删除则整批保留。成功 data.deleted 返回实际删除条数。不会删除任务或作品。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 所选记录不存在或无权访问，整批未删除
+        "409":
+          description: 所选记录仍在执行或被任务恢复流程引用，整批未删除
+  /tasks:
+    post:
+      tags: [tasks]
+      summary: 创建生成任务
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+  /tasks/by-operation/{operationId}:
+    get:
+      tags: [tasks]
+      summary: 按原提交编号查询任务回执
+      description: 只读查询当前用户的原任务，不提交生成。projectId 必须与原任务画布精确一致；省略或为空时仅匹配没有画布归属的创作任务。响应移除请求密钥和私有输入，未找到时不得自动更换提交编号重提。
+      parameters:
+        - in: path
+          name: operationId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: projectId
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 原任务尚未找到或不属于当前用户和指定画布
+  /tasks/{id}:
+    get:
+      tags: [tasks]
+      summary: 任务详情
+      description: 生成结果正在取回时，data.delivery.outputs[] 给出每个输出的 downloadedBytes、totalBytes（未知为 -1）、bytesPerSecond 和 state（downloading / retrying / waiting）。waiting 表示服务端明确回复文件尚未就绪，retrying 表示下载出错后等待重试。字节数仅计入成功响应的文件内容。这是进程内存里的实时进度，不写数据库，取回结束即消失。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "404":
+          description: 任务不存在或无权访问
+  /tasks/{id}/recover-delivery:
+    post:
+      tags: [tasks]
+      summary: 重新取回并保存原生成作品
+      description: 仅当前可信桌面 UI 可调用。校验任务归属及 succeeded 状态，仅解除原任务交付暂停并交由既有交付 worker 恢复；就绪结果幂等返回，永久交付失败拒绝。不会重新提交生成，不改变原任务 ID，不创建付费任务。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 任务不存在或无权访问
+  /tasks/{id}/query-provider:
+    post:
+      tags: [tasks]
+      summary: 查询并取回失败任务的原有结果
+      description: 校验归属、failed 状态、原供应商任务 ID 及查询协议，仅查询已有视频或声明式异步图片任务，不重新提交生成。data 包含 task、providerStatus、recovered；仍在处理时 recovered=false，成功后通过既有交付流程保存资源。缺少上游 ID 或不支持查询的协议拒绝恢复。并发恢复通过租约互斥。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          description: 任务不存在或无权访问
+        "409":
+          description: 原任务正在恢复，请稍后查询
+  /tasks/{id}/text-events:
+    get:
+      tags: [tasks]
+      summary: 文本任务 SSE
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: after
+          schema: { type: integer }
+          description: 递增事件游标，不要用任务 ID
+      responses:
+        "200":
+          description: text/event-stream
+  /creation-conversations/{id}/generation-requests/{requestId}/events:
+    get:
+      tags: [creation]
+      summary: 创作生成请求状态 SSE
+      description: 事件 `state` 的 data 为 `{ sequence, state, detail? }`，state 为 waiting、draft、submitted、cancelled；submitted 或 cancelled 后结束。断线用 Last-Event-ID 或 after 续读。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string }
+        - in: query
+          name: after
+          schema: { type: integer }
+          description: 递增事件游标
+      responses:
+        "200":
+          description: text/event-stream
+        "404":
+          description: 会话不存在或无权访问；尚无运行记录的请求不报错，以 waiting 状态等待
+        "409":
+          description: 会话已删除或不是助手对话
+  /assets:
+    get:
+      tags: [assets]
+      summary: 用户素材库
+      parameters:
+        - in: query
+          name: source
+          schema: { type: string, enum: [generated, imported] }
+          description: 在计数和分页前按素材来源筛选；省略返回全部，不可与相反的 generated 筛选组合。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /assets/{id}:
+    delete:
+      tags: [assets]
+      summary: 删除无业务引用的素材
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: query
+          name: expectedStatus
+          schema: { type: string, enum: [archived] }
+          description: 清空回收站时传 archived；事务内核对状态，已还原的素材返回 409 并保留。
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          description: 无效的状态条件
+        "409":
+          description: 素材状态已变化或仍有业务引用，未删除
+components:
+  parameters:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: vetra_session
+  schemas:
+    InspirationImage:
+      type: object
+      description: 灵感作品中的一张图片。mimeType 与 size 由服务端按资源记录回填，客户端上报值会被忽略。
+      required: [name, resourceId]
+      properties:
+        name: { type: string }
+        resourceId: { type: string, description: 当前用户已就绪的资源 ID }
+        mimeType: { type: string, readOnly: true }
+        size: { type: integer, readOnly: true, description: 字节数，前端据此校验模型参考图上限 }
+    InspirationPayload:
+      type: object
+      required: [title, category, cover, prompt, creation]
+      properties:
+        title: { type: string, maxLength: 80 }
+        description: { type: string, maxLength: 240 }
+        category: { type: string, description: 为空时落回“其他” }
+        cover:
+          $ref: "#/components/schemas/InspirationImage"
+        references:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/InspirationImage"
+        prompt: { type: string, maxLength: 20000 }
+        creation:
+          type: object
+          description: 创作设置快照，必须含 mode（text|image|video）
+        skillIds:
+          type: array
+          maxItems: 4
+          items: { type: string }
+    Envelope:
+      type: object
+      required: [code, msg]
+      properties:
+        code:
+          type: integer
+          description: 0 成功；失败时默认等于 HTTP 状态，或 status*100+n 的细分码
+        data: {}
+        msg:
+          type: string
+        reason:
+          type: string
+          description: 仅失败时出现。稳定机器可读原因。
+    ErrorEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            code:
+              type: integer
+              enum: [400, 401, 403, 404, 409, 429, 500, 502, 503, 504, 40301, 40901, 42901]
+            data:
+              nullable: true
+            reason:
+              type: string
+              enum:
+                - invalid_argument
+                - unauthorized
+                - forbidden
+                - not_found
+                - conflict
+                - failed_precondition
+                - quota_exceeded
+                - rate_limited
+                - unavailable
+                - timeout
+                - internal
+                - local_storage_failed
+                - local_credential_failed
+                - local_disk_full
+                - bad_gateway
+                - model_capability_not_supported
+                - model_price_not_configured
+                - model_route_unavailable
+                - provider_request_failed
+                - model_catalog_mismatch
+                - invalid_model_selection
+  responses:
+    Envelope:
+      description: 业务成功信封
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelope"
+    Error:
+      description: 业务失败信封
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"

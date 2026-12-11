@@ -1,0 +1,53 @@
+{
+  "productName": "Vetra",
+  "version": "0.1.0",
+  "identifier": "app.vetra.desktop",
+  "build": { "frontendDist": "target/release-ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "capabilities": [
+        "main",
+        {
+          "identifier": "workspace-canvas-status",
+          "windows": ["canvas-*"],
+          "permissions": ["allow-runtime-status"]
+        },
+        {
+          "identifier": "workspace-window-controls",
+          "windows": ["main", "canvas-*"],
+          "permissions": ["allow-workspace-window-control", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+        },
+        {
+          "identifier": "workspace-bootstrap",
+          "windows": ["main", "canvas-*"],
+          "permissions": ["allow-runtime-bootstrap", "allow-runtime-resolve-close"]
+        },
+        {
+          "identifier": "workspace-owned-media-save",
+          "windows": ["main", "canvas-*"],
+          "permissions": ["allow-save-owned-media", "allow-save-owned-media-batch", "allow-save-staged-artifact"]
+        },
+        {
+          "identifier": "workspace-owned-media-reveal",
+          "windows": ["main", "canvas-*"],
+          "permissions": ["allow-reveal-owned-media"]
+        },
+        {
+          "identifier": "workspace-directory-and-appearance",
+          "windows": ["main", "canvas-*"],
+          "permissions": ["allow-select-workspace-directory", "allow-workspace-storage", "allow-set-workspace-theme"]
+        },
+        {
+          "identifier": "workspace-update",
+          "windows": ["main"],
+          "permissions": ["allow-desktop-update"]
+        }
+      ],
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data: http://127.0.0.1:*; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}

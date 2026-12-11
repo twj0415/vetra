@@ -1,0 +1,109 @@
+/* Windows 无边框窗口的标题栏。尺寸与字形沿用 Windows 11 系统标题栏：32px 高、46px 宽按钮、Segoe Fluent Icons。
+   背景取紧贴其下的页面表面，主题扩散动画的快照包含本元素，因此与页面同帧换色。 */
+.desktop-title-bar {
+    --window-chrome-control-width: 46px;
+    --window-chrome-control-hover: color-mix(in srgb, var(--user-ink) 7%, transparent);
+    --window-chrome-control-active: color-mix(in srgb, var(--user-ink) 4%, transparent);
+    /* Windows 系统关闭按钮的悬停色属于平台约定，不随皮肤变化。 */
+    --window-chrome-close-hover: #c42b1c;
+    --window-chrome-close-active: color-mix(in srgb, #c42b1c 88%, transparent);
+    --window-chrome-close-foreground: #ffffff;
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: var(--z-window-chrome);
+    display: flex;
+    height: var(--app-titlebar-height);
+    align-items: stretch;
+    justify-content: space-between;
+    background: var(--app-titlebar-bg, var(--user-page-bg));
+    color: var(--user-ink);
+    font: 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+}
+
+/* 全屏加载页显示期间（desktop-window-frame.ts 的 holdDesktopSplashChrome），标题栏与加载页同色，随明暗主题。 */
+html[data-desktop-splash] .desktop-title-bar {
+    --app-titlebar-bg: var(--app-splash-bg);
+    --user-ink: var(--app-splash-fg);
+    --user-ink-muted: color-mix(in srgb, var(--app-splash-fg) 64%, transparent);
+    --user-ink-soft: color-mix(in srgb, var(--app-splash-fg) 45%, transparent);
+}
+
+.desktop-title-bar-caption {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    color: var(--user-ink-muted);
+}
+
+.desktop-title-bar-logo {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    background: currentColor;
+    -webkit-mask: url("/logo.svg") center / contain no-repeat;
+    mask: url("/logo.svg") center / contain no-repeat;
+}
+
+.desktop-title-bar-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.desktop-title-bar-controls {
+    display: flex;
+    flex: none;
+}
+
+.desktop-title-bar-button {
+    display: grid;
+    width: var(--window-chrome-control-width);
+    height: 100%;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--user-ink);
+    font: 10px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+    cursor: default;
+    transition: background-color var(--motion-instant) linear, color var(--motion-instant) linear;
+}
+
+.desktop-title-bar-button:hover {
+    background: var(--window-chrome-control-hover);
+}
+
+.desktop-title-bar-button:active {
+    background: var(--window-chrome-control-active);
+    color: var(--user-ink-muted);
+}
+
+.desktop-title-bar-button.is-close:hover {
+    background: var(--window-chrome-close-hover);
+    color: var(--window-chrome-close-foreground);
+}
+
+.desktop-title-bar-button.is-close:active {
+    background: var(--window-chrome-close-active);
+    color: color-mix(in srgb, var(--window-chrome-close-foreground) 72%, transparent);
+}
+
+.desktop-title-bar-button:focus-visible {
+    outline: 2px solid var(--user-focus-ring);
+    outline-offset: -2px;
+}
+
+.desktop-title-bar[data-inactive] .desktop-title-bar-caption,
+.desktop-title-bar[data-inactive] .desktop-title-bar-button:not(:hover) {
+    color: var(--user-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .desktop-title-bar-button {
+        transition: none;
+    }
+}

@@ -1,0 +1,62 @@
+.channel-model-select-popup { width: min(460px, calc(100vw - 24px)); max-width: calc(100vw - 24px); min-width: 0; transition-property: opacity !important; }
+.canvas-assistant-model.ant-select-focused,
+.canvas-assistant-model.ant-select-focused .ant-select-selector {
+    outline: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+.channel-model-select-popup.ant-select-dropdown { padding: 0; overflow: hidden; }
+.channel-model-select-popup .ant-cascader-panel { padding: 0; overflow: visible; }
+/* 外壳统一绘制边界；两列只保留中间分割线。 */
+@layer utilities {
+    .channel-model-select-popup.ant-select-dropdown { border: 1px solid var(--user-border) !important; border-radius: var(--r-lg) !important; background: var(--user-overlay-bg) !important; box-shadow: var(--elevation-overlay) !important; backdrop-filter: none !important; }
+    .channel-model-select-popup .ant-cascader-panel { border: 0 !important; background: transparent !important; box-shadow: none !important; backdrop-filter: none !important; }
+    /* active 只表示展开/键盘导航，aria-checked 才表示已选模型。 */
+    .channel-model-select-popup .ant-cascader-menu-item-active:not(.ant-cascader-menu-item-disabled) { background: var(--user-surface-hover) !important; box-shadow: inset 0 0 0 1px var(--user-border-strong) !important; font-weight: 400 !important; }
+    .channel-model-select-popup .ant-cascader-menu-item[aria-checked="true"]:not(.ant-cascader-menu-item-disabled) { background: var(--control-selected-bg) !important; color: var(--user-ink) !important; font-weight: 600 !important; }
+}
+.channel-model-select-popup .ant-cascader-menus { width: 100%; max-width: 100%; height: auto; max-height: min(300px, 50dvh); align-items: stretch; gap: 0; }
+.channel-model-select-popup .ant-cascader-menu { box-sizing: border-box; flex: 0 0 44%; width: 44%; min-width: 0; height: auto; max-height: min(300px, 50dvh); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1-half); border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.channel-model-select-popup .ant-cascader-menu:last-child { flex: 1; width: auto; }
+.channel-model-select-popup .ant-cascader-menu + .ant-cascader-menu { border-inline-start: 1px solid var(--user-border); }
+.channel-model-select-popup .ant-cascader-menu-item-content { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.channel-model-select-popup .ant-select-item-option-content { white-space: normal; overflow-wrap: anywhere; }
+.channel-model-picker-search { padding: 4px 4px 6px; flex-shrink: 0; }
+/* 级联菜单行：Logo、名称、最近调用；名称先截断，状态固定宽度。 */
+.channel-model-select-row { display: flex; min-width: 0; align-items: center; gap: 6px; font-size: var(--fs-label); }
+/* 模型级联比通用浮层菜单更紧凑；通用 34px 行高仍用于 @ 素材菜单。左列名称必须留出宽度，不能被圆点挤没。 */
+.channel-model-select-popup .ant-cascader-menu .ant-cascader-menu-item { min-height: 24px; margin-block: 0; padding-block: 2px; padding-inline: 8px; line-height: 20px; }
+.channel-model-select-logo { display: grid; width: 16px; height: 16px; flex: 0 0 16px; place-items: center; border-radius: 4px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.channel-model-select-name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-model-select-popup .ant-cascader-menu-item-content .channel-model-select-name { overflow-wrap: normal; }
+.creation-model-picker-surface .channel-model-picker-menu { display: flex; flex-direction: column; overflow: hidden; }
+.creation-model-picker-surface .channel-model-picker-menu .canvas-model-picker-two-pane { flex: 1; min-height: 0; }
+.creation-model-picker-surface .channel-model-picker-menu .canvas-model-picker-brand:focus-visible,
+.creation-model-picker-surface .channel-model-picker-menu .canvas-model-picker-option:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* 渠道栏：Logo、名称与“模型数 + 最近调用”一行，圆点固定宽度，名称先截断。 */
+.canvas-model-picker-brand-meta { display: flex; min-width: 0; align-items: center; gap: 8px; line-height: 1.25; }
+.canvas-model-picker-brand-subtext { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-model-picker-option-logo { display: grid; width: 18px; height: 18px; flex: 0 0 18px; place-items: center; border-radius: 5px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.canvas-model-picker-trigger-icon svg { flex: none; }
+
+/* 最近调用：绿=成功，红=失败，灰=空槽；从左到右由旧到新。 */
+/* 左侧渠道与右侧模型共用同一圆点尺寸和间距，整条宽度一致（10×3px + 9×2px = 48px）。 */
+.model-call-health-track { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+.model-call-health-pill { width: 3px; height: 3px; flex: 0 0 3px; border-radius: 50%; background: color-mix(in srgb, currentColor 20%, transparent); }
+.model-call-health-pill.is-success { background: var(--status-success); }
+.model-call-health-pill.is-failed { background: var(--status-error); }
+.model-call-health-track.in-popover { display: flex; gap: 3px; margin: 4px 0 6px; border-radius: 6px; padding: 4px 6px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.model-call-health-track.in-popover .model-call-health-pill { width: 5px; height: 5px; flex-basis: 5px; }
+.model-call-health-badge { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-left: auto; color: color-mix(in srgb, currentColor 62%, transparent); font-size: var(--fs-tiny); font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; cursor: help; }
+.model-call-health-badge.is-empty { color: color-mix(in srgb, currentColor 38%, transparent); font-weight: 400; }
+/* 固定文字列宽，“10/10”“3/8”“暂无”左对齐在同一竖线上。 */
+.model-call-health-label { display: inline-block; width: 3.2em; text-align: left; }
+/* 悬停详情与紧凑菜单同一密度：窄宽度、小字号、小内边距。 */
+.model-call-health-popover-root .ant-popover-container { padding: 8px 10px; }
+.model-call-health-popover { width: 168px; }
+.model-call-health-popover-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fs-label); line-height: 1.4; }
+.model-call-health-popover-head strong { font-weight: 600; }
+.model-call-health-popover-head span { color: var(--status-success); font-weight: 600; font-variant-numeric: tabular-nums; }
+.model-call-health-popover-head span.has-failures { color: var(--status-error); }
+.model-call-health-popover-meta { margin: 2px 0 0; color: color-mix(in srgb, currentColor 56%, transparent); font-size: var(--fs-tiny); line-height: 1.4; }

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" fill="none">
+  <title>vetra</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#101010"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" stroke="#fff" stroke-opacity=".14"/>
+  <g transform="translate(8 12) scale(.85)">
+    <path d="M12 34H32L54 86L78 28H98L65 104H43Z" fill="#FFFFFF"/>
+    <path d="M61 20H122L114 38H53Z" fill="#FFFFFF"/>
+  </g>
+</svg>

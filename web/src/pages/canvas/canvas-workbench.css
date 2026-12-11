@@ -1,0 +1,214 @@
+/* 仅编辑器及显式标记的 portal 消费此组件层，工作台语义 token 保持原值。 */
+.canvas-workbench-theme {
+    --canvas-chrome-surface: rgb(255 255 255 / 95%);
+    --canvas-chrome-border: rgb(20 20 20 / 10%);
+    --canvas-chrome-hover: rgb(20 20 20 / 6%);
+    --canvas-chrome-ink: #202020;
+    --canvas-chrome-muted: #646464;
+    --canvas-chrome-shadow: 0 4px 16px rgb(0 0 0 / 6%);
+    --canvas-agent-surface: rgb(250 250 250 / 97%);
+    --canvas-agent-input: #ffffff;
+    --canvas-agent-raised: #f1f1f1;
+    --canvas-agent-user: #ededed;
+    --canvas-agent-radius: 28px;
+    --canvas-agent-composer-radius: 16px;
+    --canvas-agent-shadow: 0 8px 32px rgb(0 0 0 / 10%);
+    --canvas-agent-blur: 10px;
+    --canvas-agent-header-gap: 2px;
+    --canvas-agent-header-height: 48px;
+    --canvas-agent-header-padding: 8px 12px 8px 16px;
+    --canvas-agent-log-padding: 16px 20px 24px;
+    --canvas-node-surface: #ffffff;
+    --canvas-node-active-stroke: #242424;
+    /* 节点选中/关联描边：极淡一圈，靠阴影加深表达选中；--canvas-node-active-stroke 仍用于键盘焦点。 */
+    --canvas-node-selected-stroke: rgb(0 0 0 / 10%);
+    --canvas-node-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+    --canvas-node-selected-shadow: 0 10px 24px rgb(15 23 42 / 12%);
+    --canvas-control-radius: 8px;
+    --canvas-header-height: 32px;
+    /* 底部主工具条高度：32px 按钮 + 4px 内边距。 */
+    --canvas-rail-height: 40px;
+    --canvas-inset-x: 12px;
+    --canvas-inset-y: 12px;
+    --node-radius: 12px;
+    --dock-surface: var(--canvas-dock-surface, var(--canvas-chrome-surface));
+    --dock-border: var(--canvas-chrome-border);
+    --canvas-topbar-shadow: var(--canvas-chrome-shadow);
+    --canvas-topbar-radius: var(--canvas-control-radius);
+    --canvas-dock-height: var(--canvas-rail-height);
+    --canvas-dock-radius: 14px;
+    --canvas-title-edit-display: inline-block;
+    --canvas-title-edit-opacity: 0.55;
+    /* 左侧面板栏和面板：48px 图标+文字栏，与顶栏左上分组对齐，面板底部停在左下视图控制上方。 */
+    --canvas-side-inset: 8px;
+    --canvas-side-top: calc(var(--canvas-topbar-h) + 4px);
+    --canvas-side-gap: 8px;
+    --canvas-side-rail-width: 48px;
+    --canvas-side-rail-radius: 14px;
+    --canvas-side-panel-width: 320px;
+    --canvas-side-panel-radius: 20px;
+    --canvas-side-panel-bottom: calc(var(--canvas-inset-y) + 52px);
+    --canvas-side-panel-surface: var(--canvas-agent-surface);
+    --canvas-side-active: rgb(20 20 20 / 8%);
+    --canvas-side-card: rgb(20 20 20 / 3%);
+    --canvas-side-card-border: rgb(20 20 20 / 7%);
+    --canvas-side-faint: #8a8a8a;
+}
+
+.dark .canvas-workbench-theme:not([data-canvas-theme="light"]),
+.canvas-workbench-theme[data-canvas-theme="dark"] {
+  --canvas-chrome-shadow: 0 2px 8px rgb(0 0 0 / 14%);
+    --canvas-agent-shadow: 0 8px 32px rgb(0 0 0 / 24%);
+    --canvas-node-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+    --canvas-node-selected-shadow: 0 12px 30px rgb(0 0 0 / 46%);
+    --canvas-composer-shadow: 0 8px 24px rgb(0 0 0 / 34%);
+}
+
+.canvas-workbench-theme .canvas-assistant-panel {
+    --user-page-bg: var(--canvas-agent-surface);
+    --user-input-bg: var(--canvas-agent-input);
+    --user-message-bg: var(--canvas-agent-user);
+    --user-tool-bg: var(--canvas-agent-raised);
+}
+
+/* 画布工作区与应用弹窗各自管理层级。 */
+.canvas-workbench-theme[data-canvas-occlusion-root] { isolation: isolate; }
+
+.canvas-assistant-sidebar.is-floating {
+    position: absolute;
+    z-index: var(--z-max);
+    flex: none;
+    border: 1px solid var(--canvas-chrome-border);
+    border-radius: var(--canvas-agent-radius);
+    box-shadow: var(--canvas-agent-shadow);
+    background: var(--canvas-agent-surface);
+    backdrop-filter: blur(var(--canvas-agent-blur));
+    animation: none;
+    isolation: isolate;
+}
+.canvas-assistant-sidebar.is-floating > .canvas-assistant-panel {
+    border-radius: inherit;
+    overflow: hidden;
+}
+.canvas-assistant-sidebar.is-floating .canvas-assistant-header { cursor: grab; touch-action: none; }
+.canvas-assistant-sidebar.is-docked { border-color: var(--canvas-chrome-border); }
+.canvas-assistant-mobile { height: 100%; min-height: 0; }
+.canvas-workbench-theme .canvas-main-toolbar > .canvas-floating-dock {
+    min-height: var(--canvas-rail-height);
+    margin-left: calc(2 * var(--canvas-main-toolbar-shift, 0px));
+}
+.canvas-workbench-theme .canvas-view-controls {
+    bottom: calc(var(--canvas-inset-y) + var(--canvas-view-controls-lift, 0px));
+    max-width: calc(100% - 2 * var(--canvas-inset-x));
+}
+.canvas-workbench-theme .canvas-view-controls > [data-canvas-no-zoom] { min-width: 0; }
+.canvas-workbench-theme .canvas-minimap {
+    bottom: calc(var(--canvas-inset-y) + var(--canvas-rail-height) + var(--canvas-view-controls-lift, 0px) + var(--space-2));
+}
+
+/* Keep canvas chrome as compact, single-line overlays. */
+.canvas-workbench-theme .canvas-topbar-cluster {
+    min-height: 32px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 2px 6px;
+}
+.canvas-workbench-theme .canvas-topbar-project-cluster { gap: 6px; }
+.canvas-workbench-theme .canvas-topbar-title-block {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.canvas-workbench-theme .canvas-topbar-title-row { flex: 0 1 auto; min-width: 0; }
+.canvas-workbench-theme .canvas-topbar-title-row > button { max-width: min(180px, 24vw); }
+.canvas-workbench-theme .canvas-topbar-project-context {
+    width: auto;
+    max-width: min(180px, 24vw);
+    flex: 0 1 auto;
+    margin-top: 0;
+    white-space: nowrap;
+}
+.canvas-workbench-theme .canvas-topbar-action {
+    height: 28px !important;
+    min-height: 28px !important;
+    border-radius: var(--canvas-control-radius) !important;
+}
+.canvas-workbench-theme .canvas-topbar-local-cluster { flex-wrap: nowrap; gap: 2px; }
+
+/* Keep the canvas Agent composer on one compact controls row. */
+.canvas-workbench-theme .canvas-assistant-composer-chat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    margin: 0 12px 12px;
+    border-radius: var(--canvas-agent-composer-radius);
+    background: var(--canvas-agent-input);
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat > .canvas-assistant-composer-footer {
+    flex-wrap: nowrap;
+    gap: 4px;
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-composer-settings {
+    flex-wrap: nowrap;
+    gap: 2px;
+    overflow: hidden;
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-composer-tools { flex: 0 0 auto; gap: 2px; }
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-composer-tools .ant-btn {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding-inline: 0;
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-model.ant-select {
+    min-width: 72px;
+    max-width: 128px;
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-composer-actions {
+    flex: 0 0 auto;
+    gap: 4px;
+}
+.canvas-workbench-theme .canvas-assistant-composer-chat .canvas-assistant-send.ant-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+}
+
+.canvas-freeform-empty { pointer-events: none; position: absolute; inset: 0; z-index: var(--z-toolbar); display: grid; place-items: center; padding: var(--space-4); }
+.canvas-freeform-empty-hint { display: flex; align-items: center; gap: var(--space-2); color: var(--canvas-chrome-muted); font-size: var(--fs-body); user-select: none; }
+
+.canvas-assistant-window-edge { position: absolute; z-index: 2; touch-action: none; }
+.canvas-assistant-window-edge:is(.edge-n, .edge-s) { left: 24px; right: 24px; height: 8px; cursor: ns-resize; }
+.canvas-assistant-window-edge:is(.edge-e, .edge-w) { top: 24px; bottom: 24px; width: 8px; cursor: ew-resize; }
+.canvas-assistant-window-edge.edge-n { top: -4px; }
+.canvas-assistant-window-edge.edge-s { bottom: -4px; }
+.canvas-assistant-window-edge.edge-e { right: -4px; }
+.canvas-assistant-window-edge.edge-w { left: -4px; }
+.canvas-assistant-window-edge:is(.edge-ne, .edge-nw, .edge-se, .edge-sw) { width: 20px; height: 20px; }
+.canvas-assistant-window-edge:is(.edge-ne, .edge-nw) { top: 0; }
+.canvas-assistant-window-edge:is(.edge-se, .edge-sw) { bottom: 0; }
+.canvas-assistant-window-edge:is(.edge-ne, .edge-se) { right: 0; }
+.canvas-assistant-window-edge:is(.edge-nw, .edge-sw) { left: 0; }
+.canvas-assistant-window-edge:is(.edge-ne, .edge-sw) { cursor: nesw-resize; }
+.canvas-assistant-window-edge:is(.edge-nw, .edge-se) { cursor: nwse-resize; }
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-workbench-theme .canvas-node-shell { transition: none; }
+}
+@media (max-width: 1023px) {
+    /* 窄于桌面宽度时左下视图控制抬高到主工具条上方，面板底部跟着让位。 */
+    .canvas-workbench-theme { --canvas-side-panel-bottom: calc(var(--canvas-inset-y) + var(--space-16) + 52px); }
+}
+@media (max-width: 720px) {
+    .canvas-workbench-theme {
+        --canvas-inset-x: 8px;
+        --canvas-inset-y: max(8px, env(safe-area-inset-bottom));
+    }
+}
+
+/* 左下视图控制：28px 按钮 + 3px 内边距，按钮垂直居中，悬停底色完整落在工具条内。 */
+.canvas-workbench-theme .canvas-zoom-dock.aceternity-floating-dock { height: auto; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; }
+.canvas-workbench-theme .canvas-zoom-dock .aceternity-dock-command { border-radius: 8px; }
+.canvas-workbench-theme .canvas-zoom-dock .aceternity-dock-separator { margin: 0 2px; align-self: center; }

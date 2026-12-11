@@ -1,0 +1,222 @@
+/* 节点主体的生成状态卡片（canvas-node-state-card.tsx）。颜色来自画布主题（组件内联变量）和 --status-* 语义色。 */
+.canvas-node-state {
+    --canvas-node-state-tone: var(--canvas-node-state-muted);
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--canvas-node-state-surface);
+    color: var(--canvas-node-state-ink);
+}
+.canvas-node-state[data-tone="active"] { --canvas-node-state-tone: var(--status-loading); }
+.canvas-node-state[data-tone="warning"] { --canvas-node-state-tone: var(--status-warning); }
+.canvas-node-state[data-tone="danger"] { --canvas-node-state-tone: var(--status-error); }
+.canvas-batch-state { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); background: var(--canvas-node-surface, var(--background)); color: var(--foreground); font-size: var(--fs-caption); }
+.canvas-batch-state > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-batch-state button { border: 0; border-radius: var(--r-sm); background: var(--muted); color: inherit; padding: var(--space-1) var(--space-2); cursor: pointer; }
+.canvas-batch-state button:focus-visible { outline: 2px solid var(--control-focus-ring); }
+
+/* 内层按节点在屏幕上的尺寸排版，再反向缩放回节点坐标：文字保持屏幕字号，容器查询量到的也是屏幕尺寸。 */
+.canvas-node-state-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: calc(100% * var(--canvas-node-state-scale, 1));
+    height: calc(100% * var(--canvas-node-state-scale, 1));
+    transform: scale(var(--canvas-node-state-inverse, 1));
+    transform-origin: 0 0;
+    container: canvas-node-state / size;
+}
+
+.canvas-node-state-badge {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 1;
+    display: inline-flex;
+    height: 22px;
+    max-width: calc(100% - 20px);
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px 0 8px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--canvas-node-state-tone) 16%, transparent);
+    color: color-mix(in srgb, var(--canvas-node-state-tone) 72%, var(--canvas-node-state-ink));
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.canvas-node-state[data-tone="neutral"] .canvas-node-state-badge {
+    background: color-mix(in srgb, var(--canvas-node-state-ink) 8%, transparent);
+    color: color-mix(in srgb, var(--canvas-node-state-ink) 78%, transparent);
+}
+.canvas-node-state-badge > i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--canvas-node-state-tone); }
+.canvas-node-state-badge > span { overflow: hidden; text-overflow: ellipsis; }
+.canvas-node-state-frame:has(.canvas-node-state-tools) .canvas-node-state-badge { max-width: calc(100% - 80px); }
+
+/* 详情、取消只在悬停、选中或键盘聚焦时出现，平时卡片保持干净。 */
+.canvas-node-state-tools {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    z-index: 1;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity var(--motion-dur-fast, 150ms) ease;
+}
+.node-element:hover .canvas-node-state-tools,
+.node-element[data-node-selected="true"] .canvas-node-state-tools,
+.canvas-node-state:focus-within .canvas-node-state-tools { opacity: 1; }
+.canvas-node-state-tool {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: var(--canvas-node-state-button);
+    color: var(--canvas-node-state-ink);
+    cursor: pointer;
+}
+.canvas-node-state-tool svg { width: 13px; height: 13px; }
+
+.canvas-node-state-body {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 40px 16px 18px;
+    text-align: center;
+}
+.canvas-node-state-icon {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    place-items: center;
+    margin-bottom: 2px;
+    color: color-mix(in srgb, var(--canvas-node-state-ink) 80%, transparent);
+}
+.canvas-node-state:is([data-group="attention"], [data-group="failed"]) .canvas-node-state-icon { color: var(--canvas-node-state-tone); }
+.canvas-node-state-icon svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.canvas-node-state-title {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--canvas-node-state-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.canvas-node-state-description {
+    display: -webkit-box;
+    max-width: min(100%, 260px);
+    overflow: hidden;
+    color: var(--canvas-node-state-muted);
+    font-size: 12px;
+    line-height: 17px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.canvas-node-state-actions { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; margin-top: 8px; }
+.canvas-node-state-action {
+    display: inline-flex;
+    height: 28px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--canvas-node-state-button);
+    color: var(--canvas-node-state-ink);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.canvas-node-state-action[data-emphasis="true"] {
+    background: color-mix(in srgb, var(--canvas-node-state-tone) 20%, transparent);
+    color: color-mix(in srgb, var(--canvas-node-state-tone) 62%, var(--canvas-node-state-ink));
+}
+.canvas-node-state-action svg { width: 13px; height: 13px; flex: none; }
+.canvas-node-state-link {
+    padding: 4px 2px;
+    border: 0;
+    background: transparent;
+    color: var(--canvas-node-state-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+.canvas-node-state-link:hover { color: var(--canvas-node-state-ink); text-decoration: underline; }
+.canvas-node-state-action:focus-visible,
+.canvas-node-state-link:focus-visible,
+.canvas-node-state-tool:focus-visible { outline: 2px solid var(--canvas-node-state-tone); outline-offset: 2px; }
+
+/* 进行中贴在底边的进度：有可信百分比时按比例，没有时一段光带慢速扫过。 */
+.canvas-node-state-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--canvas-node-state-ink) 10%, transparent);
+}
+.canvas-node-state-bar > i { display: block; height: 100%; background: var(--status-loading); transition: width var(--motion-dur-base, 250ms) ease; }
+.canvas-node-state-bar[data-mode="indeterminate"] > i {
+    width: 32%;
+    background: linear-gradient(90deg, transparent, var(--status-loading), transparent);
+    animation: canvas-node-state-scan 1.8s ease-in-out infinite;
+}
+@keyframes canvas-node-state-scan {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(320%); }
+}
+
+/* 紧凑：去掉说明和「详情」，主操作只留图标。 */
+@container canvas-node-state (max-width: 199px) or (max-height: 149px) {
+    .canvas-node-state-body { gap: 3px; padding: 32px 8px 4px; }
+    .canvas-node-state-icon { width: 28px; height: 28px; margin-bottom: 0; }
+    .canvas-node-state-icon svg { width: 18px; height: 18px; }
+    .canvas-node-state-title { font-size: 12.5px; line-height: 17px; }
+    .canvas-node-state-description,
+    .canvas-node-state-link { display: none; }
+    .canvas-node-state-body:has(.canvas-node-state-actions) .canvas-node-state-icon { display: none; }
+    .canvas-node-state-actions { margin-top: 2px; }
+    .canvas-node-state-action { width: 28px; padding: 0; }
+    .canvas-node-state-action > span { display: none; }
+    .canvas-node-state-badge { left: 8px; top: 8px; height: 20px; padding: 0 7px 0 6px; font-size: 10.5px; }
+}
+
+/* 极小：只留颜色点和图标。 */
+@container canvas-node-state (max-width: 119px) or (max-height: 89px) {
+    .canvas-node-state-badge { width: 8px; height: 8px; padding: 0; gap: 0; background: none; }
+    .canvas-node-state-badge > i { width: 8px; height: 8px; }
+    .canvas-node-state-badge > span,
+    .canvas-node-state-title,
+    .canvas-node-state-actions,
+    .canvas-node-state-tools { display: none; }
+    .canvas-node-state-body { padding: 0; }
+}
+
+@media (hover: none) {
+    .canvas-node-state-tools { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .canvas-node-state-tools,
+    .canvas-node-state-bar > i { transition: none; }
+    .canvas-node-state-bar[data-mode="indeterminate"] > i { width: 100%; animation: none; opacity: 0.45; }
+}

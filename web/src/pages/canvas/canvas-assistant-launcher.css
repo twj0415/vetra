@@ -1,0 +1,118 @@
+.canvas-assistant-mark {
+    display: block;
+    flex: none;
+    width: var(--assistant-mark-size, 46px);
+    aspect-ratio: 1;
+    border-radius: 55% 20% 55% 55%;
+    transform: rotate(-15deg);
+    background:
+        radial-gradient(ellipse at 31% 25%, #fff 0%, #edffff 10%, #b5f6ff 26%, transparent 53%),
+        radial-gradient(ellipse at 16% 88%, #a6fff3 0%, transparent 52%),
+        linear-gradient(145deg, #c8faff 14%, #5bdded 49%, #1f9ad9 84%, #5ac9f3);
+    box-shadow: 0 0 18px rgb(86 216 244 / 24%);
+    pointer-events: none;
+}
+
+.canvas-assistant-launcher {
+    --launcher-size: 52px;
+    --launcher-inset: 16px;
+    position: absolute;
+    z-index: 20;
+    left: max(0px, min(max(var(--launcher-x, 100%), var(--launcher-inset)), calc(100% - var(--launcher-size) - var(--launcher-inset))));
+    top: max(0px, min(max(var(--launcher-y, 100%), var(--launcher-inset)), calc(100% - var(--launcher-size) - var(--launcher-inset))));
+    display: grid;
+    place-items: center;
+    width: var(--launcher-size);
+    height: var(--launcher-size);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.canvas-assistant-launcher[hidden] {
+    display: none;
+}
+
+.canvas-assistant-launcher[data-dragging="true"] {
+    cursor: grabbing;
+}
+
+.canvas-assistant-launcher-art {
+  pointer-events: none;
+}
+
+.canvas-assistant-launcher-art .canvas-assistant-mark {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 1px 1px 2px rgb(235 255 255 / 54%),
+    inset -3px -4px 8px rgb(15 43 112 / 42%),
+    inset 0 -2px 4px rgb(164 244 255 / 46%),
+    0 0 12px rgb(61 176 224 / 19%);
+}
+
+.canvas-assistant-launcher-art .canvas-assistant-mark::before {
+  position: absolute;
+  inset: -8px;
+  content: "";
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 36% 33%, rgb(255 255 255 / 84%), transparent 13%),
+    radial-gradient(ellipse at 35% 33%, rgb(217 255 255 / 54%), transparent 35%);
+}
+
+.canvas-assistant-launcher:not([data-dragging="true"]):is([data-hovering]:hover, :focus-visible)
+  .canvas-assistant-mark::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canvas-assistant-launcher-art {
+    transform: perspective(180px)
+      rotateX(calc(var(--launcher-tilt-y, 0) * -5deg))
+      rotateY(calc(var(--launcher-tilt-x, 0) * 5deg))
+      scale(var(--launcher-press-x, 1), var(--launcher-press-y, 1));
+    transition: transform var(--motion-state) var(--motion-ease-out);
+  }
+
+  .canvas-assistant-launcher:not([data-dragging="true"])[data-hovering]:hover
+    .canvas-assistant-launcher-art {
+    --launcher-tilt-x: var(--launcher-pointer-x);
+    --launcher-tilt-y: var(--launcher-pointer-y);
+    transition-duration: var(--motion-instant);
+  }
+
+  .canvas-assistant-launcher:not([data-dragging="true"]):active .canvas-assistant-launcher-art {
+    --launcher-press-x: 1.025;
+    --launcher-press-y: 0.95;
+  }
+
+  .canvas-assistant-launcher-art .canvas-assistant-mark::before {
+    transform: translate(
+      calc(var(--launcher-tilt-x, 0) * 7px),
+      calc(var(--launcher-tilt-y, 0) * 7px)
+    );
+    transition:
+      transform var(--motion-instant) var(--motion-ease-out),
+      opacity var(--motion-state) var(--motion-ease-out);
+  }
+
+  .canvas-assistant-launcher[data-dragging="true"] .canvas-assistant-launcher-art,
+  .canvas-assistant-launcher[data-dragging="true"] .canvas-assistant-mark::before {
+    transition: none;
+  }
+}
+
+.canvas-assistant-launcher:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 3px;
+}
+
+.canvas-assistant-empty > .canvas-assistant-mark {
+    --assistant-mark-size: 64px;
+    margin: 0 auto 16px;
+}

@@ -1,0 +1,14 @@
+/* Keep the VT monogram square in the workspace brand lockup. */
+body .app-user-workspace .app-workspace-brand-mark {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+body .app-user-workspace .app-workspace-brand-mark img {
+    width: 32px !important;
+    height: 32px !important;
+    object-fit: contain !important;
+    object-position: center !important;
+}

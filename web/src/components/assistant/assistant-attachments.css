@@ -1,0 +1,33 @@
+.canvas-assistant-attachments.assistant-attachments-compact { flex-direction: row; flex-wrap: nowrap; gap: 8px; width: 100%; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 2px 0 6px; }
+.assistant-attachment-compact { position: relative; display: flex; align-items: center; flex: 0 0 238px; gap: 10px; min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+.assistant-attachment-thumbnail { display: grid; place-items: center; flex-shrink: 0; width: 52px; height: 56px; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-sm); background: var(--muted); color: var(--muted-foreground); cursor: pointer; }
+.assistant-attachment-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.assistant-attachment-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; padding-right: 12px; line-height: 1.5; }
+.assistant-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); font-weight: 500; }
+.assistant-attachment-info .canvas-assistant-meta { color: var(--muted-foreground); font-size: var(--fs-tiny); white-space: nowrap; }
+.assistant-attachment-info .assistant-attachment-purpose.ant-btn { align-self: flex-start; max-width: 100%; height: 24px; margin-left: -4px; padding: 0 4px; color: var(--muted-foreground); font-size: var(--fs-tiny); gap: 4px; }
+.assistant-attachment-remove.ant-btn { position: absolute; top: 4px; right: 4px; width: 24px; min-width: 24px; height: 24px; color: var(--muted-foreground); }
+.assistant-attachment-simple { max-width: 100%; padding: var(--space-1-half); }
+.canvas-assistant-attachments.assistant-attachments-compact:has(> .assistant-attachment-simple) { padding: var(--space-2) var(--space-1) var(--space-1-half) 0; }
+.assistant-attachment-simple .assistant-attachment-remove.ant-btn { top: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); padding: 0; border: 1px solid var(--btn-solid-fg); border-radius: var(--r-full); background: var(--btn-solid-bg); color: var(--btn-solid-fg); opacity: 0; pointer-events: none; }
+.assistant-attachment-simple:hover .assistant-attachment-remove.ant-btn, .assistant-attachment-simple .assistant-attachment-remove.ant-btn:focus-visible { opacity: 1; pointer-events: auto; }
+.assistant-attachment-simple .assistant-attachment-remove.ant-btn:not(:disabled):hover { background: var(--btn-solid-hover-bg); color: var(--btn-solid-fg); }
+.assistant-attachment-simple .assistant-attachment-remove.ant-btn:not(:disabled):active { background: var(--btn-solid-active-bg); color: var(--btn-solid-fg); }
+.assistant-attachment-image { flex: 0 0 var(--space-16); width: var(--space-16); height: var(--space-16); padding: 0; }
+.assistant-attachment-image .assistant-attachment-thumbnail { width: 100%; height: 100%; }
+.assistant-attachment-image > .assistant-attachment-file-icon { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; background: var(--muted); color: var(--muted-foreground); }
+.assistant-attachment-image > .assistant-attachment-file-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.assistant-attachment-file { display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr); flex: 0 0 200px; min-height: var(--space-10); gap: var(--space-2); padding-right: var(--space-6); }
+.assistant-attachment-file .assistant-attachment-thumbnail, .assistant-attachment-file-icon { display: grid; place-items: center; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-sm); background: var(--muted); color: var(--muted-foreground); }
+.assistant-attachment-file .assistant-attachment-thumbnail { cursor: pointer; }
+.assistant-attachment-file .assistant-attachment-name { min-width: 0; }
+.assistant-attachment-error { position: absolute; inset: auto 6px 0; font-size: var(--fs-tiny); color: var(--destructive); background: var(--card); }
+.assistant-attachment-options { display: grid; gap: 12px; width: min(280px, 75vw); color: var(--foreground); }
+.assistant-attachment-options label { display: grid; gap: 6px; font-size: var(--fs-caption); }
+.assistant-attachment-options .ant-select { width: 100%; }
+.assistant-attachment-range-error { align-self: stretch; color: var(--destructive); font-size: var(--fs-caption); }
+.assistant-attachment-expanded { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); max-width: min(420px, 80vw); min-width: 200px; min-height: 80px; }
+.assistant-attachment-expanded-name { align-self: stretch; overflow-wrap: anywhere; color: var(--foreground); font-size: var(--fs-caption); }
+.assistant-attachment-expanded img, .assistant-attachment-expanded video { display: block; max-width: min(420px, 80vw); max-height: min(360px, 55dvh); object-fit: contain; border-radius: var(--radius-sm); }
+.assistant-attachment-expanded audio { max-width: min(320px, 80vw); }
+.assistant-attachment-thumbnail:focus-visible, .assistant-attachment-name:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

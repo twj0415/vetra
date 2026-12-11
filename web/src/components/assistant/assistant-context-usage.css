@@ -1,0 +1,28 @@
+.assistant-context-usage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: calc(var(--space-6) + var(--space-1));
+    height: calc(var(--space-6) + var(--space-1));
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+}
+.assistant-context-usage:hover { color: var(--foreground); background: var(--muted); }
+.assistant-context-usage:focus-visible { outline: var(--focus-ring-width) solid var(--control-focus-ring); outline-offset: var(--space-half); }
+.assistant-context-usage.is-warning { color: var(--status-warning); }
+.assistant-context-usage-track { stroke: var(--border); }
+.assistant-context-usage-popover .ant-popover-container { padding: var(--space-3); }
+.assistant-context-usage-detail { display: flex; width: calc(var(--space-24) + var(--space-12)); max-width: calc(100vw - var(--space-16)); flex-direction: column; gap: var(--space-2); font-size: var(--fs-label); line-height: 1.4; text-align: left; color: var(--foreground); }
+.assistant-context-usage-title { align-self: flex-start; }
+.assistant-context-usage-progress { display: flex; align-items: center; gap: var(--space-2); }
+.assistant-context-usage-bar { flex: 1; min-width: 0; height: var(--progress-bar-height); overflow: hidden; border-radius: var(--r-full); background: var(--border); }
+.assistant-context-usage-fill { height: 100%; border-radius: inherit; background: var(--foreground); }
+.assistant-context-usage-detail.is-warning .assistant-context-usage-fill { background: var(--status-warning); }
+.assistant-context-usage-values { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-half); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.assistant-context-usage-detail strong { font-size: var(--fs-caption); font-weight: 600; }
+@media (pointer: coarse) { .assistant-context-usage { width: var(--space-12); height: var(--space-12); } }

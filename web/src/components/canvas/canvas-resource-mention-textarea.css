@@ -1,0 +1,50 @@
+/* Composer overlays are portaled to body and must load with the input. */
+.canvas-resource-mention-menu[data-layout="composer"] {
+    --canvas-composer-control-hover: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--r-wide-tight);
+    color: var(--foreground);
+    background: var(--popover);
+    box-shadow: var(--elevation-card-hover);
+}
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-search { min-height: 40px; color: var(--muted-foreground); background: var(--muted); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-search > input { color: var(--foreground); font-size: var(--fs-body); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-search > .ant-btn { flex-shrink: 0; min-height: 36px; font-size: var(--fs-caption); color: var(--foreground); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-search > input::placeholder { color: var(--muted-foreground); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-2) var(--space-2) 0; scrollbar-width: thin; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups > button { display: inline-flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; min-height: 30px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--r-pill); color: var(--muted-foreground); background: transparent; font: inherit; font-size: var(--fs-caption); white-space: nowrap; cursor: pointer; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups > button:hover { color: var(--foreground); background: var(--muted); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups > button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--control-selected-fg) 24%, transparent); color: var(--control-selected-fg); background: var(--control-selected-bg); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups > button:focus-visible { outline: 2px solid var(--control-selected-fg); outline-offset: 1px; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-groups > button > small { color: inherit; opacity: 0.72; font-size: var(--fs-micro); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4, .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4 > small, .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-meta { color: var(--muted-foreground); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4 { justify-content: flex-start; gap: var(--space-2); font-size: var(--fs-caption); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4 > small { font-size: var(--fs-caption); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4 > small::before { content: "("; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-section > h4 > small::after { content: ")"; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-scroll { overscroll-behavior: contain; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-item { min-height: 40px; color: var(--foreground); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-item:hover { background: var(--muted); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-item.is-active { color: var(--control-selected-fg); background: var(--control-selected-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--control-selected-fg) 28%, transparent); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-copy { display: flex; align-items: center; gap: var(--space-3); }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-title-row { flex: 0 1 auto; max-width: 45%; min-width: 0; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-title-row > strong { font-size: var(--fs-body); font-weight: 400; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-title-row > em, .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-title-row > .lucide-star { display: none; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-meta { flex: 1; min-width: 0; font-size: var(--fs-caption); line-height: 1.5; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-meta > small { display: none; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-preview { width: 22px; height: 22px; flex-basis: 22px; }
+.canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-preview.is-skill { background: transparent; color: var(--muted-foreground); }
+.canvas-resource-mention-menu[data-layout="composer"] .creation-mention-skills { flex-direction: row; flex-wrap: wrap; justify-content: space-between; padding: var(--space-1) var(--space-2); }
+.canvas-resource-mention-menu[data-layout="composer"] .creation-mention-skills > .ant-btn { font-weight: 400; color: var(--muted-foreground); }
+.creation-mention-actions { position: relative; flex-shrink: 0; padding: 0 var(--space-2) var(--space-1); }
+.creation-mention-actions > .ant-btn { display: flex; width: 100%; justify-content: flex-start; min-height: 40px; padding-inline: var(--space-2); color: var(--foreground); font-size: var(--fs-body); }
+.creation-mention-actions > .ant-btn > .lucide-chevron-right { margin-left: auto; }
+.creation-mention-empty { margin: 0; padding: var(--space-3); color: var(--muted-foreground); font-size: var(--fs-caption); }
+
+@media (max-width: 640px) {
+    .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-item { min-height: 44px; }
+    .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-copy { align-items: flex-start; flex-direction: column; gap: var(--space-1); }
+    .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-title-row { max-width: 100%; }
+    .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-meta { flex: auto; width: 100%; }
+    .canvas-resource-mention-menu[data-layout="composer"] .canvas-resource-mention-search > .ant-btn, .creation-mention-actions > .ant-btn { min-height: 44px; }
+}

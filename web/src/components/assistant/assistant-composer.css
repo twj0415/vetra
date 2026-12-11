@@ -1,0 +1,47 @@
+.canvas-assistant-composer .canvas-assistant-stop.ant-btn {
+    display: inline-flex;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full, 999px);
+    background: transparent;
+    color: var(--user-ink, var(--foreground));
+    box-shadow: none;
+}
+.canvas-assistant-composer .canvas-assistant-stop.ant-btn:hover:not(:disabled) {
+    background: var(--user-surface-hover, var(--muted));
+    color: var(--user-ink, var(--foreground));
+}
+.canvas-assistant-composer .canvas-assistant-stop.ant-btn:focus-visible {
+    outline: 2px solid var(--user-focus-ring, var(--control-focus-ring));
+    outline-offset: 2px;
+}
+.canvas-assistant-stop-indicator {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border-radius: var(--r-full, 999px);
+    background: var(--user-ink, var(--foreground));
+    color: var(--user-page-bg, var(--background));
+}
+.canvas-assistant-stop-indicator svg {
+    width: 12px;
+    height: 12px;
+    fill: currentColor;
+    stroke-width: 0;
+}
+.canvas-assistant-composer .canvas-assistant-stop.ant-btn:disabled .canvas-assistant-stop-indicator {
+    opacity: 0.55;
+}
+@media (pointer: coarse) {
+    .canvas-assistant-composer .canvas-assistant-stop.ant-btn {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+    }
+}

@@ -1,0 +1,467 @@
+---
+title: 本地 HTTP API
+---
+
+# 本地 HTTP API
+
+图片任务的 `input.config` 支持 Seedream 参数：`seedreamMode`（`image` 或
+`layers`）、`seedreamMaxImages`（关联组图上限）、`seedreamOutputFormat`
+（`png` 或 `jpeg`）、`seedreamOptimize`（`standard` 或支持该选项的模型上的
+`fast`）与 `seedreamWatermark`（字符串 `true`/`false`）。现有 `size` 传分辨率
+档位或像素尺寸；`transparentBackground` 在 Pro/Flash 上保留单张透明源图的
+Alpha 通道。Pro/Flash 的图层拆分需要一张源图，返回普通图片资源及
+`result.imageLayers` 中的 `imageIndex`、`z_index`、`bounding_box`、名称和描述。
+请求使用所选本地渠道的 OpenAI Images 或方舟图片协议，向 JSON
+`images/generations` 端点提交。自定义网关保留配置的 API 前缀；已知方舟
+官方域名没有版本前缀时补 `/api/v3`。是否可用仍受已安装协议和渠道配置校验。
+
+Seedream 单次任务的实际输出数可以多于提交时的画布目标数。输出 0 保留
+原节点，其余已保存图片按任务 ID 和输出序号生成独立节点；各图层的元数据
+同时保存在节点的 `metadata.imageLayer` 中。恢复工作只读取已有任务和本地
+素材，不重新调用生成接口。原节点记录已分配的输出节点 ID，因此删除图片
+后不会被后台恢复重新创建；原节点已删除或已关联新任务时也不会覆盖它。
+
+Tauri 桌面和浏览器开发模式共用同一套 `127.0.0.1` HTTP 合同。路由由 `backend/internal/handler/api.go` 统一注册，权威 OpenAPI 文件为 `backend/internal/handler/openapi.yaml`。
+
+## 合同规则
+
+`GET /api/assets` 支持 `source=generated|imported` 来源筛选，在计数和分页前应用。
+省略时返回全部来源；生成素材指图片、视频或音频中 `source` 为 `生成任务` 或
+`metadata.generationEffectKey` 为字符串的素材，其余归为导入素材（包括缺少来源字段）。
+`total` 和 `hasMore` 对应该筛选结果，侧栏 facets 仍表示整个素材库。
+`generated=1` 保留用于生成历史，不能与 `source=imported` 同时传入。
+
+- 无登录、Cookie 会话或租户选择；后端从本地 workspace context 解析唯一 owner。
+- 成功响应为 `{ "code": 0, "data": ... }`；错误响应保留结构化 `code/reason/msg`。
+- 写入接口限制 body 大小并校验资源归属；不信任前端提供的文件路径、模型能力或 provider 状态。
+- 外部模型密钥由本地 provider config 管理，不在 API 日志或任务列表中返回。
+
+桌面实验壳内部使用 `GET/HEAD /api/resources/:id/playback-stream` 播放当前工作区的本地音视频。此路径不是第三方业务接口：请求必须带有效桌面启动鉴权，Go 校验资源归属，支持单段 `Range`、`If-Range`、`ETag`，不重定向、不允许按路径取文件。`variant=playback` 优先使用已就绪的播放副本；新旧播放内容用不同的 ETag。原始文件读取仍使用 `/api/resources/:id/file`。
+
+Windows 桌面实验壳内部参考素材设置使用 `GET/PUT /api/desktop/reference-storage`，测试连接用 `POST /api/desktop/reference-storage/test`，上传用 `POST /api/desktop/reference-storage/uploads`，传入 `{ resourceIds: string[] }`，最多 20 项，返回资源 ID 到链接的映射。接口要求桌面来源和当前启动凭据，不向独立 Web 或外部客户端开放。配置读取和保存不返回访问密钥，只返回 `hasSecret`；写入沿用现有加密配置，密钥留空保持原值。Go 校验资源归属和出站地址，前端不能提交本地文件路径。测试、上传和配置写入与工作区迁移及清理互斥，占用时返回 `409`。
+
+## 统一能力与权限
+
+创作、画布和作品共用功能，不再提供创作模式设置 API。助手运行上下文的 `plugins` 来自 Go 对已提交插件注册表的解析，保留平台启用、用户启用与依赖校验；前端和宿主不能自行授予执行权限。
+
+页面按真实实现状态和有效插件展示入口。Go 仍校验请求参数、资源归属、入口权限、画布版本和任务目标；隐藏菜单不代替领域校验。名称、欢迎语等展示文字使用前端 JSON，不参与节点、工具或执行授权。
+
+媒体生成草稿属于 `creation.draft.*`，文本 Agent 无权调用其 `upsert`；创作页由用户点击生成，画布沿用提议后确认的交互。原 `creative.artifact.*` 创作成果操作已移除，不再注册，也不再向助手暴露。
+
+## 模型请求日志
+
+`GET /request-logs?page=1&pageSize=50` 返回当前用户最近 30 天的模型请求摘要，最多每页 100 条。列表含状态、模型、渠道 ID、路径、耗时和错误摘要，不返回请求或响应正文；内部轮询和结果下载不进入普通日志列表。`GET /request-logs/:id` 读取单条详情，仍按当前用户隔离，并返回服务端已脱敏的请求与响应报文。密钥及内嵌媒体在日志写入时已处理；正文用于排查，不应视为原始上游报文。
+
+新请求的 `errorCode` 为内部错误分类，`errorReason` 为中文原因，`errorAction` 为处理建议，`providerErrorCode` 为独立的上游错误码。只有详情返回 `providerErrorMessage`，内容来自已脱敏、最多 240 字符的上游错误说明。详情按“模型服务暂时不可用（HTTP 502）／上游：Upstream request failed／建议：请稍后重试”展示；没有保存上游说明时明确标注未记录，没有收到响应时标注未收到上游错误响应。仅凭 HTTP 400/422 无法确定参数错误时，中文原因使用“模型拒绝了本次请求”，不推断安全拦截。连接失败、超时和主动中断分别保留分类，Agent 和媒体请求遵循同一规则。历史记录保留原摘要，不补造上游详情。
+
+时间范围与倒序排列按实际时刻计算；SQLite 中带不同时区偏移的历史记录统一换算后比较，避免本地时间写入的当天请求被 UTC 查询边界误排除。筛选采用起点包含、终点不包含的区间。
+
+日志页支持按 `capability=text|image|video|audio` 和 `origin=canvas|creation|project|test` 组合筛选。`q` 同时搜索日志编号、任务编号、业务回合编号、请求编号及模型、路径、错误等摘要字段；创作失败提示中的记录编号跳转到 `/logs?q=...`，按同一编号查找相关模型请求。来源由已保存的业务回合、任务归属或模型测试入口推导，不能由模型指定；无法确认的历史记录显示“未记录”。`origin=test` 表示模型测试，`source=assistant-runtime` 表示当前 Durable Agent 的文本模型调用，`backend-task` 表示后端生成任务；详情另含 `turnId`、`sessionId`，便于关联对话。
+
+图片拆层沿用图片生成任务的请求日志，类型为 `image`，模型记录实际请求的渠道模型。统一图层编辑器提交任务时携带 `metadata.source=image-layer-decomposition` 和原图资源 ID，不绑定逐输出画布目标；资源就绪后由编辑器保存一个分层作品节点。Seedream 使用 `seedreamMode=layers`、`size=1.5K`、PNG 和单次生成；专用拆层协议的目标图层数放在对应协议命名空间。作品存放在现有素材/画布的 `metadata.imageLayersWork` 中，包含画布尺寸、源资源、任务及模型、底至顶的图层资源引用、位置、显隐、不透明度和锁定。保存、导出及拆出节点不新增模型请求日志；PSD / PNG / ZIP 继续使用现有资源 API。资源归属和删除引用检查包括分层原图与各层资源。
+
+当前 Agent 的每次实际模型请求通过宿主专用 `POST /assistant/runtime/turns/:turnId/request-log` 写入开始和结束记录。入口仅接受本机可信宿主，并校验用户、回合与 Durable 会话归属；它不是模型可调用的业务工具。`start` 在出站前保存，`finish` 按同一 `requestId` 幂等更新成功、失败、中断或结果未知。HTTP 200 不代表流式文本已完成；未收到结束标记的断流保留为结果未知。日志记录的是模型请求次数，一条用户消息经过工具调用或 SDK 重试时可能对应多条记录；仅浏览历史或切换模式不会生成日志。已遗漏的历史 Agent 文本请求不能追溯补造。
+
+文本模型失败的 `turn_end` 和 `GET /assistant/history` 已结束轮次可包含 `failureSummary: { reason, action, failureCode? }`。Go 按当前用户和业务回合读取最后一次文本模型请求，仅在该请求失败或结果未知且已保存完整中文摘要时补入，并覆盖宿主提供的同名字段；`failureCode` 是该请求日志的内部错误分类。创作页和画布都优先显示该原因和建议，与日志保持同义，不额外返回上游原文或请求、响应正文；画布在 `failureCode` 为鉴权、权限、额度、内容安全或模型缺失等分类时不提供“继续处理”。最后一次请求成功、主动停止或预算、素材准备等非模型失败不套用旧请求错误；没有可用摘要时保留原有通用提示，历史查询不补造日志。
+
+宿主上报的传输失败按发生阶段分开记录：等不到响应头（宿主 95 秒上限先于 SDK 兜底超时触发）与流长时间没有新内容都记为超时，连接断开记为连接失败，只有用户或宿主主动中止才记为中断；这几类日志的处理建议使用对话场景的说法，不沿用媒体任务的“核对原任务”。上游以 `content_filter`、`refusal` 或 `sensitive` 结束的请求记为失败（内容安全拦截），不再记成成功或空回复。
+
+助手轮次的失败原因必须指向真实来源：模型请求前复核授权或读取会话时，Go 连不上或超时分别记为 `ops_unreachable`、`ops_timeout`，Go 返回通用 5xx（如 `internal`、`unavailable`）记为 `ops_failed`，其余 Go 原因（如 `turn_store_unavailable`）原样保留，其余本机异常记为 `turn_preparation_failed`，都不再落成上下文错误；读取附件时的同类失败同样按服务故障记录，不说成素材读取失败。宿主内部运行态接口 `GET /assistant/runtime/turns/:turnId` 对未知或不属于当前用户的轮次仍返回 403，本机存储故障返回 5xx 及对应原因。SDK 等待响应超时与流空闲超时都记为 `turn_timeout`；内容安全拦截记为 `model_content_filtered`；本轮计数写不进磁盘记为 `durable_budget_storage_unavailable`；Go 已先关闭、宿主恢复时才停下的轮次记为 `turn_interrupted`，不显示为用户停止。宿主模型运行时初始化失败在状态接口返回 `model_runtime_init_failed`，不再说成未配置模型；宿主上报无法识别的原因时返回 `host_start_failed`。
+
+`GET /model-call-health` 返回当前用户最近 30 天生成请求的最终结果，供模型选择器显示调用状态。只读取 `requestKind=create` 的记录，轮询和下载不计入。请求绑定生成任务、且模型与任务所选模型一致时按任务最终状态计：同一任务的多次尝试只算一次，任务成功计成功、失败计失败，排队、执行中和已取消的任务不计入；上游已接受但之后失败的图片或视频按失败计。后端任务日志不带本地渠道 ID，此时按任务模型值 `channelId::model` 归到对应渠道。其他请求（如助手文本调用）按自身成功或失败计入，执行中和结果未知的不计入。`models` 按渠道 ID 与上游模型名聚合，`channels` 按渠道 ID 聚合；每项含 `recentResults`（最多 10 项，由旧到新，`true` 为成功）、`sampleCount24h`、`successCount24h` 和 `lastCalledAt`。该结果只描述历史调用，不参与路由或可用性判断；删除请求日志会同步改变统计。
+
+`DELETE /request-logs/:id` 删除当前用户的单条日志；`POST /request-logs/batch-delete` 接收 `{ ids: string[] }`，一次 1 至 100 个编号，重复编号合并，成功返回 `{ deleted: number }`。整批在同一事务内核对归属、记录存在性与任务引用；任一编号无权访问或不存在返回 `404`，任务仍在执行或需要创建回执/上游任务编号恢复时返回 `409`，整批不删除，不更改生成任务和作品。前端保留单条查看/删除，支持本页勾选、全选、已选数量和批量删除确认；翻页、切换每页条数与搜索时清空选择，分页固定显示，删空末页后重新查询并回到有效页。
+
+自定义模型服务的配置仍由受保护的工作区配置接口提供给当前界面；运行时内存和生成请求可能包含凭据。浏览器持久配置缓存不保存 API Key、Secret Key 或自定义 Header，启动后从后端加载。配置导出会遮盖密钥和 Header 值；回填脱敏标记时必须匹配原渠道与 Header 名称，不能借用其他渠道的密钥。
+
+模型目录通过本地后端读取。模型测试使用正常任务入口，等待最终文本或媒体结果才显示通过；测试会产生供应商费用，须先确认。测试结果不证明画布回填、媒体解码或最终账务结算。
+
+`POST /ai/models` 支持 OpenAI 的 `data` 数组和 Gemini 的 `models` 数组；空数组表示有效的空目录，缺少数组或结构不匹配会返回 `catalog_response_invalid`。目录出站请求最长 25 秒，前端请求最长 30 秒，可主动取消。失败响应的 `reason` 区分 `catalog_address_invalid`、`catalog_auth_failed`、`catalog_unsupported`、`catalog_timeout`、`catalog_network_failed`、`catalog_rate_limited`、`catalog_upstream_rejected` 和 `catalog_upstream_failed`。目录不支持不代表生成接口不可用，用户仍可手动添加模型 ID。
+
+`POST /assistant/ui-session` 返回仅驻留内存、绑定当前 owner 的 `token` 与 `expiresAt`。界面在到期前 30 秒重新签发凭据，同一身份的并发请求共用签发结果；重置或切换身份后旧响应不能恢复旧凭据。签发仍要求原有本机同源与 owner/桌面引导校验。
+
+`POST /assistant/chat` 的响应头 `X-vetra-Turn-Admission` 区分 `rejected`（尚未调用业务轮次入口）、`unknown`（已经尝试开始轮次）与 `admitted`（已创建轮次）。`admitted` 同时携带 `X-vetra-Turn-Id`，值是已持久化的业务轮次 ID；即使首个 `session` 流事件丢失，界面仍可用它恢复原轮次并清理本次已发送输入。接纳不代表轮次完成；输入期间新写的内容和新附件继续保留。仅明确的 `rejected` 或尚未发送消息的签发失败可按未接纳处理；缺少标记、网络错误或接纳后的断流仍需读取回执与画布确认。Go 连接宿主时连接未建立（拨号失败），宿主不可能收到该轮：Go 结算这一轮并改回 `rejected`。同理，轮次创建后、转发宿主前的失败（读取项目规则或创作资料失败、内部信封超过 256 KiB 的 `assistant_context_too_large`、无法创建宿主请求）也由 Go 结算并标记 `rejected`，界面直接显示真实原因，不进入“结果未知”的恢复等待。宿主已收下请求但超过 Go 的静默上限仍未回应时返回 504 `host_timeout`，标记保持 `admitted`，结果仍需读取回执确认。宿主在执行任何操作前发现轮次已在 Go 侧关闭（`turn_not_open`）或范围不符（`scope_denied`）时返回 409 并标记 `rejected`。被拒绝后重发同一内容必须换新的 `clientRequestId`，旧标识对应的轮次已结算。凭据续签和 403 失效处理都不会自动重放消息。
+
+## 核心路由组
+
+生成任务按协议的图片、视频、音频传输声明分别准备素材。自定义渠道可通过 `config.referenceMediaTransport` 覆盖对应类型，取值为 `auto`、`inline`、`url` 或 `link`；托管渠道不接受该覆盖。启用本地参考素材对象存储后，需要 URL 的本机资源在任务执行阶段上传，画布、创作页及其他后端任务入口共用同一流程。`link` 要求调用方提供现成链接，不自动上传。
+
+参考素材对象存储支持 COS/OSS 服务端点和已带存储桶的域名：COS/OSS 服务端点使用存储桶子域名，已带存储桶的域名不再在路径中重复添加 bucket；通用 S3/R2 服务端点继续使用 `endpoint/bucket/key`。上传与连接测试后的删除共用地址解析规则，素材对象键保持 `vetra/references/` 前缀。区域填写供应商的 S3 兼容区域，如 R2 的 `auto`、COS 的 `ap-guangzhou`、OSS 的 `cn-hangzhou`。
+
+若缺少可用传输方式，提交返回 HTTP 400、`reason=reference_media_requires_url`，不创建任务。`msg` 包含受影响素材的类型和序号；`details.requiredReferences` 提供 `{ kind, index, mask? }`，`kind` 为 `image/video/audio`，`index` 从 0 开始，遮罩为 `mask: true`。客户端仅替换这些素材，补齐后可再次提交；其他网络或上游错误不适用此规则。执行阶段上传失败保留原任务的失败记录，不调用模型。声音、水印等开关接受布尔值及其字符串形式，已有任务的同类参数也按相同规则读取。
+
+`canvas.generation.propose` 是只读操作，返回的 `source` 包含 `canvasId`、`canvasRevision`、`modelConfigRevision`；模型键与配置版本来自同一次配置读取。提案不创建生成任务。
+
+首次确认同时核对这两个持久版本、未保存的编辑和确认期间的变化。旧历史中没有 `source` 的提案需要重新提出。通过核对后，生成沿用已有模型解析规则，并使用确认时复制的提示词、节点、连线和全局参数。此版本合同不包含素材库独立更新、hydrate 时解析的动态角色版本或任意远端 URL 的内容字节变化。
+
+| 路由组 | 用途 |
+| --- | --- |
+| `/workspace/*` | 本地工作区启动和模型配置 |
+| `/canvas-projects/*`, `/projects/*` | 画布、项目、章节、分镜与快照 |
+| `/resources/*` | 本地素材、分片上传和媒体读取 |
+| `/timeline/render-plan` | 只读编译时间线语义渲染计划：不排队、不落盘、不计费 |
+| `/timeline/renders`、`/timeline/transcriptions` | 本机时间线成片任务与字幕转写任务 |
+| `/tasks/*` | 生成任务创建、查询、取消、恢复与事件流 |
+| `/ai/*` | 外部模型目录和自定义协议转发 |
+| `/plugins/*`, `/skills/*` | 本地扩展包与技能 |
+| `/creation-conversations/*` | `/create` 页面对话的提交事实：按对话 CAS 读写、导入与墓碑删除 |
+| `/inspirations/*` | 灵感作品库：提示词、创作设置快照和图片资源引用；图片字节仍走 `/resources/*` |
+| `/ops`, `/ops/:op` | 统一操作层：CLI、MCP 与内置 pi 会话共用同一组操作与校验 |
+| `/ops/clients*`, `/assistant/*` | 外部客户端登记、内置创作助手（同源代理）与宿主生命周期 |
+| `/health/*`, `/system/version` | 启动、就绪与版本诊断 |
+
+`POST /timeline/render-plan` 接收时间线快照、不透明源标识和输出选项，返回版本化语义计划。源标识是 nodeId 或 resource id，不是本地路径。请求不得携带 ffmpeg 参数。该接口不做生成、不写资源、不创建任务。
+
+`POST /timeline/renders` 接收同一套时间线快照和输出选项（宽高、帧率、采样率、是否烧录字幕），创建本机 ffmpeg 成片任务。选项进入任务输入并在执行时编译进语义计划。
+
+`POST /timeline/transcriptions` 接收待转写素材编号和可选语言，创建本地 whisper.cpp 字幕转写任务。只接受当前用户已上传完成的音视频，返回带时间的字幕。云端转写已移除；传入非空 `model` 会拒绝创建任务。
+
+这些任务在本机完成，提交时不用挑选模型。请求可以带 `clientOperationId`：同一确认重复提交会回到原来的任务；同一确认换成不同内容会被拒绝，不会再新建一条。
+
+普通视频生成支持绑定恢复：创建响应丢失或任务编号尚未写入画布时，可以凭同一次提交的持久化操作编号恢复原视频，不新建生成任务。编号缺失、不匹配、节点已有其他任务或素材时仍拒绝覆盖。绑定回执的节点包含当前 `taskType`，客户端据此选择对应任务的恢复流程。
+
+## 统一操作层与内置创作助手
+
+### 独立创作聊天范围
+
+创作页与画布复用同一官方 Pi Durable 宿主。助手请求可携带 `scope: { kind: "creation", id: conversationId }`，无需创建画布。Go 校验真实归属并推导宿主范围身份；前端不能通过自报范围取得工具权限。原画布请求继续有效。创作范围不开放画布修改、生成批准或直接任务创建工具。
+
+`POST /creation-conversations` 创建服务端 Durable 会话元数据；`PATCH /creation-conversations/:id` 接受 `expectedRevision`、`title`，只修改标题。旧 `PUT` 不可覆盖 Durable 对话稿。删除走原 CAS 墓碑，活动助手轮次或媒体任务尚未结束时拒绝。
+
+`GET /creation-conversations` 返回全部未删除会话（含已归档）；单条记录内容损坏时跳过该条并在日志记录会话 ID，其余会话照常返回。每条记录携带派生字段 `status`（`idle`/`running`/`uncertain`/`failed`/`completed`）、`unread`、`lastActiveAt`、`lastViewedAt`、`archivedAt`，并按 `lastActiveAt` 倒序排列。`running` 只表示已经发出、尚未结束的轮次或生成任务，空会话和草稿不算。`uncertain` 表示最近一次终态任务的 `stage` 为 `submission_unknown`，判定先于 `failed`。`unread` 与 `status` 同源：`completed`、`failed`、`uncertain` 且未被查看时为 `true`，取消和空闲不算，所以侧栏角标与列表状态点一致。`GET /creation-conversations/summary` 返回 `{ unread, running }`，供侧栏角标使用，不含已归档会话。`POST /creation-conversations/:id/read` 推进 `lastViewedAt`、清除未读，并把已完成/失败/待核对的状态回落为 `idle`（`running` 不清除），重复调用幂等；`POST /creation-conversations/:id/archive` 与 `/unarchive` 切换归档，三个写接口都不推进 `revision` 或 `updated_at`。归档是隐藏而非删除，运行中的会话拒绝归档，判定与列表 `running` 同口径（未撤销的 open 轮次，或排队/执行中的生成任务）。归档后若出现新轮次、未结束的任务或新的任务终态，列表返回的 `archivedAt` 为空，会话自动回到默认列表并重新参与状态与未读统计；再次归档会重新记录时间。活动时间按毫秒比较。
+
+创作回复的实时观察连接与业务轮次分开管理。观察流中断后，界面通过现有 `/assistant/history` 查询同一轮次的持久状态，不自动重发 `/assistant/chat`；仅收到 `turn_end` 或找到原轮次的持久终态才确认结束。历史仍有 active 时继续同步，临时读取失败使用退避并保留已收到内容，结果未知时禁止重复提交。
+
+`GET /assistant/history` 中创作轮次和 `active` 的 `clientRequestId` 由 Go 从当前用户的业务回执补入，丢弃宿主自报值；没有对应回执时省略。它与客户端提交身份精确对应，和宿主 `requestId`（业务轮次 ID）不是同一含义。接纳响应头或首个 `session` 丢失时，界面据此找回原轮次，确认接纳后仅消费该次发送的文字和附件；运行记录不能冒充回复结束，其他请求即使文字相同也不能代替该轮。刷新后沿相同身份核对输入草稿，保留后来新增的文字和附件。`X-vetra-Turn-Admission` 和 `X-vetra-Turn-Id` 在桌面及服务端 CORS 显式开放给浏览器读取，原有来源和凭据策略不变。
+
+创作 `POST /assistant/chat` 必须带 `clientRequestId`。相同用户、范围、请求身份与正文复用同一业务轮次；同一身份更换正文被拒绝。`session` 是入场观察回执，`turn_end` 才表示助手结算；断流先读取历史，不自动重新发送。`GET /assistant/history` 使用 `scopeKind=creation&scopeId=...`，每页 40 轮；`beforeTurnId` 向前翻页，返回 `hasMore`、`nextBefore`。画布历史接口行为保持原用途。停止创作回复通过 `/assistant/cancel` 的 `scope`。
+
+取消追问使用 `POST /assistant/questions/cancel`，传入 `sessionId`、原提问的 `turnId` 和 `groupId`，以及创作对话的 `scope` 或画布的 `canvasId`。取消只结算组内待回答的问题，历史记录显示 `cancelled`。这次操作不创建新回合。成功响应的 `data.questionIds` 是已取消的问题 ID，重复提交可读回同一结果。旧答案或失效问题用 `creation_question_expired` 表示，运行中的会话用 `session_busy` 表示。
+
+运行中补充使用 `POST /assistant/steer`，携带当前 `scope`、`sessionId`、稳定 `requestId` 和消息，可附带当前轮授权的附件与固定版本技能。服务端校验真实范围、活动轮次与请求身份；只有收到 `accepted: true` 才展示已接收。失败保留输入，同一补充重试复用请求身份，不另发 chat 或新建轮次。
+
+失败回复的手动重试仍使用 `POST /assistant/chat`，携带最新失败尝试的 `retryOfTurnId` 和本次尝试的 `clientRequestId`。服务端校验来源归属与终态，并从持久记录恢复原文、附件、技能、补充输入及模型快照；客户端不能用重试替换这些输入。`turnId` 标识实际执行尝试，`logicalTurnId` 标识同一条用户记录；实时界面、历史分页及会话计数按后者合并，重试期间和刷新后均只显示原位置的一条记录。内部执行回执及请求日志保留各次尝试用于排错。过期来源或缺失完整补充输入时明确拒绝，接纳前拒绝可由 `rejectedRequests` 对账，不生成聊天记录。
+
+聊天和补充的素材校验保留结构化原因及真实 HTTP 状态：`media_not_referenced` / `invalid_media_target` / `media_reference_unreadable` 表示引用关系无效；`resource_missing` / `resource_foreign` / `asset_foreign` 表示资源不存在或不可访问；`resource_not_ready` / `output_not_ready` 表示尚未就绪。额外素材引用校验失败返回 `assistant_reference_invalid`。内部存储错误仍按内部失败处理，不输出内部异常原文。上述聊天校验在接纳前失败时返回 `X-vetra-Turn-Admission: rejected`，不启动助手、模型或生成任务。
+
+结构化澄清通过 `creation_question` 工具产生，一次最多三个独立问题；依赖问题按顺序提出。回答随下一轮 chat 的 `questionAnswer` 提交原 `turnId`、`questionId`、可选 `optionId`、`workItemId`、`revision` 和原始 `text`，由宿主校验来源、工作项、版本、选项与有效期。界面不代选默认值，允许自定义答案；部分回答继续等待，问题回答完整后恢复原请求、附件、技能和引用。请求身份重复提交同一答案保持幂等，不同答案返回冲突；过期问题只读。原答回执与实际采用的约束分别保存和展示。发问通过官方控制停止继续请求，混合工具批次禁止相关业务写入。`creation_plan` 工具保存 2–8 个有唯一 ID 的步骤，最多一个进行中步骤；实时事件和历史投影来自官方 Durable 记录。公开工具生命周期含调用身份与结果状态，不包含原始工具参数、返回正文或内部推理。
+
+`assistant_content` 行与 `turn_end.contentParts` 是同一份有序内容投影，元素有三种：
+
+| `type` | 字段 | 说明 |
+| --- | --- | --- |
+| `text` | `id`、`text` | 正文段落 |
+| `tool` | `id`、`toolCallId`、`toolName`、`state`、可选 `subject`、可选 `note` | `subject` 是宿主按白名单字段确定性生成的展示对象，如 `《第一集剧本》`、`3 个节点`、`图片草稿 · 4 张`；技能名只取本轮目录、所选或已加载记录。没有可安全展示的对象时省略，不透出原始参数。`note` 是工具结束后宿主按固定句式生成的一行结果说明，只读取计数或标志，如 `找到 3 个技能`、`内容较长，只读取了前一部分`、`当前可用技能中没有找到这个技能`；不含结果正文或错误原文 |
+| `thinking` | `id`、`text` 或 `length` | 运行中 `assistant_content` 带最多 600 字的末尾片段；`turn_end` 与历史只带思考位置和长度，不含正文。正文由思考读取接口按需返回 |
+
+宿主在调用模型前自己完成的动作也以 `tool` 元素出现在最前面，`id` / `toolCallId` 形如 `host:0`：`host_image_read`（预读用户附加的图片）、`host_document_read`（预读用户附加的文件）、`host_skill_load`（展开用户指定的技能）、`host_document_skip`（文件合计超过本轮读取上限，未自动展开）、`host_video_attach` / `host_audio_attach`（视频、音频按引用交给模型，需要时由模型自行查看）；后三种带固定的 `note`。单个附件读取失败不会让整轮失败：该附件记为 `failed`，模型被告知缺少哪个附件后继续回答；只有本机工作区服务整体不可用时，这一轮才在调用模型前失败。生成准备请求同样实时推送这些步骤以及模型的工具步骤，但不推送正文和思考，持久化记录也只保留执行步骤和结构化结果说明。`subject` 只含附件或技能的显示名。普通对话在预读附件时会先返回 `session` 行，并在开始读取每个附件时推送一帧 `assistant_content`，其中正在读取的那一项 `state` 为 `running`；全部读完后再推送一帧最终结果。持久化记录与 `turn_end` 里的 `state` 只会是 `completed` 或 `failed`。开流之后宿主内部出错时，也会写一条带 `turnId`、`status: "failed"` 的 `turn_end`，确保 Go 能结算这一轮，并且不包含原始报错。生成准备请求不推送这些中间帧；预读失败时本轮未调用模型，失败记录的 `contentParts` 只含这些宿主动作。宿主动作按轮次保存在 `hostActions`，历史读取与实时投影一致。
+
+`lifecycle` 行说明本轮正在做什么，不含工具参数、返回正文或摘要内容：`phase` 为 `tool` / `tool_end` 时带调用身份与结果状态；`compaction` 表示回复正在等待官方压缩整理较早的对话，`compaction_end`（可带 `success`）表示整理结束。后台压缩不阻塞回复，不发生命周期行；观察端重连时按官方快照补发进行中或已结束的压缩状态。
+
+较早对话的压缩由官方 Durable 压缩任务执行，阈值按模型的上下文窗口与输出上限计算。默认由官方摘要器调用当前文本模型生成摘要，这次调用计入本轮用量与请求日志；上一次官方摘要失败时，下一次压缩改用不调用模型的确定性摘要，保证历史一定能缩短。被压缩部分的用户原话（较长的保留开头和结尾）、助手交付与附件身份不靠摘要保存：每次请求从官方记录和压缩回执重建为 `vetra_history_anchors` 系统资料段，模型可用 `context_read_source`（按 sourceId 分页）和 `context_read_reply`（按 entryId）回读全文。压缩回执记在 `vetra.context.v1` 文档里，只有成为当前上下文起点的压缩才算生效。压缩首次生效的那一轮，`turn_end` 与历史记录带 `compactionReport: { status: "compacted", mode: "model" | "fallback", excerpted?, omitted? }`，界面据此在该轮显示一句说明。压缩相关的失败原因有两个：`context_history_exceeded` 表示本轮内容不多，但之前的对话整理后仍放不下；`context_compaction_failed` 表示等待中的压缩失败、这一轮没有发出请求，再次发送会改用确定性摘要。
+
+外部 chat 正文限制为 64 KiB；可信资料补充后的内部宿主信封限制为 256 KiB，超限返回 `assistant_context_too_large`。
+
+`projectRules` 同样由 Go 从当前用户拥有的画布所关联项目重建，客户端不能注入；仅包含已保存且校验有效的项目/风格版本、摘要、比例、正负提示和启用的资源引用。创作会话未关联画布时不推测项目规则。官方 Durable 文档 `vetra.context.v1` 保存连续性账本；实际模型请求前复核来源原文、摘要、版本和预算。缺失来源、来源变化、约束冲突、工作项失效、规则变化或超预算时阻止请求，公开错误原因包括 `context_required_source_missing`、`context_source_changed`、`context_constraint_conflict`、`context_work_expired`、`context_project_rules_changed`、`context_window_exceeded`（本轮内容过多）和 `context_history_exceeded`（之前的对话过长）。
+
+生成准备的 `contextSnapshot` 是冻结证明，包含 schema、epoch、revision、工作项、规范 JSON 摘要和预算元数据。完整 `canonicalJSON` 仅在内部宿主结算到 Go 时传递并存入私有 `ContextJSON`，公开轮次不返回其正文。Go 校验规范 JSON/hash、当前范围和会话、来源锚点及持久化来源轮次的用户/范围/会话/未撤销状态；不一致返回 `generation_context_conflict`，不得进入媒体生成。
+
+宿主为当前工作项允许继承的用户原文片段编号。模型调用 `generation_context_submit` 时，`constraints` 只接收清单内互不重复的整数编号。宿主按本轮冻结的来源还原 `{ turnId, text }`。当前工作项没有登记约束时，宿主按原文标点提取候选片段，并在结算前按原文锚点登记选中的片段（`adoptedBy: "generation"`），再重新冻结快照交给 Go。轮次顶层的 `contextSnapshot` 仍是模型请求时看到的版本。这类代登记约束不缩小之后可继承的原文范围；用户撤销或替换后，按已登记约束规则处理。
+
+图片和视频创作都先通过同一 `POST /assistant/chat` 提交 `generationPreparation: "image" | "video"`，不根据用户文本关键词猜测是否需要准备。该字段仅用于 `creation` 范围，并固定为 `read-only`；不得同时携带 `questionAnswer`，必须携带 `generationPreferences: { requestId, model, count, options, promptStyle? }`，可携带本轮明确选择的 `skills`。`promptStyle` 省略或为 `direct`（直出）时，生成提示词为用户原文加继承约束，与原有行为一致；`polish`（润色）仅允许图片准备，模型在结果中另给 `polishedPrompt`（不超过 2000 字），执行时以它替换用户原文、继承约束仍附在其后，原文保留在 `rawPrompt`。润色结果为空或超长时宿主丢弃，回退为原文；直出或视频请求携带 `polishedPrompt` 时 Go 返回 `generation_context_conflict`。技能仍校验当前用户归属、固定版本和内容摘要，由宿主在提交模型前读取正文并展开到本轮用户消息；读取失败不调用模型。技能不能启用业务写工具、扩大权限或改变准备轮的结构化结果及用户提示词保留规则。宿主复用官方 Durable 历史，由 Go 规范化当前附件并补充同会话已成功落地的生成资源；准备轮只暴露 `generation_context_submit` 结果工具，不提交媒体任务。候选素材只在当前用户和会话内构建，最多保留 64 项，历史中的失败、取消及撤销项不作为已完成成果。
+
+文本模型配置 `capabilityConfig.text.toolParameterMode` 可设为 `strict`（默认）或 `compatible`；非法值拒绝保存或调度，省略字段保持省略并在运行时按严格模式解释。严格模式要求准备结果工具使用 JSON Schema 严格采样；兼容模式关闭上游 strict 参数，保留专用结果工具及本地校验。设置不代表渠道能力已认证。模式由后端选定模型配置决定，客户端不能通过聊天请求覆盖；在轮次准入时固定，恢复沿用原值，失败后显式重试使用当前设置。持久轮次中的 `toolParameterMode` 表示该轮配置的策略。
+
+文本模型配置 `capabilityConfig.text.contextWindow` 与 `capabilityConfig.text.maxOutputTokens`（单位均为 token）声明模型的上下文窗口和单次输出上限。新增模型默认填写窗口 **128000**、单次输出 **16384**；已有自定义值保留，省略或为 `0` 的字段在保存与调度时按统一默认值补全。只配窗口时，输出预留取 16384 与窗口四分之一中的较小值，避免小窗口模型的可用输入被默认预留占去一大半。设置页、宿主、压缩与用量展示使用同一生效配置，不再按模型名称推断。取值范围：窗口 4096–10000000，输出 256–1000000，且补全后的输出上限必须小于窗口。范围不合法时保存被拒绝；已保存的配置在调度助手时再次校验，不合法返回 `model_limits_invalid`，不启动宿主。配置不会扩大上游的真实容量，应按渠道实际支持的容量调整。保存后对新轮次生效，进行中的轮次保持原设置，空闲宿主随配置指纹变化重建。
+
+`GET /assistant/history` 顶层与 NDJSON `turn_end` 带 `contextUsage`，运行中通过 `context_usage` 行（`{ type: "context_usage", sessionId, usage: contextUsage }`）更新。字段为 `{ sessionId, modelId, usedTokens: number | null, contextWindow, outputReserveTokens, estimated: true }`；无法读取时为 `null`。统计读取官方 Durable 当前有效上下文，使用最近一次适用的模型用量（包含缓存 token 和输出）校准，再估算新增消息；不是整段会话累计消耗，不包含已压缩的历史和摘要请求费用。空上下文尚无模型资料时 `usedTokens` 为 `null`，不报告假 `0%`；输出预留不计入已用值。用量在请求、回复、工具结果与压缩事件后刷新，历史读取会重新计算，刷新页面、切换会话或重新打开宿主不依赖浏览器缓存。显示用量失败不会阻断模型执行或历史读取。前端仅在创作页文字对话和画布助手展示圆环，悬浮、聚焦或点击查看详情；图片、视频生成不显示该指示。
+
+生成准备的结果工具使用“能用则用”的严格采样，不再有严格参数被拒后的降级重试。结果未通过本地校验时，原因回给模型在同一轮内修正，最多提交 3 次；结果通过即结束本轮。每次图片或视频准备都调用模型，包括新会话的第一条消息：没有附件或可继承内容时，这句话仍可能不是生成要求（例如“你好”），需要模型判断。详见[生成错误说明](./generation-errors.mdx)。
+
+准备失败的机器原因为各 `generation_context_*` 校验原因（多次修正后仍失败时取最后一次）和 `generation_context_missing`，设置错误为 `model_tool_parameter_mode_invalid`。这些错误均不得提交媒体任务，也不归为模型回复截断；鉴权、网络等错误保留原分类。
+
+
+生成准备发送给模型的用户消息首个文本块仅保留本轮原文（含首尾空白）；只读限制放在系统规则中，不追加会话前缀或执行说明。附件、成果资料和所选技能正文位于后续块，不得并入返回的提示词。原文一致性校验仍严格执行；`generation_context_raw_prompt_changed`、其他准备校验失败及上下文冲突在界面显示具体原因与“尚未发起媒体生成”，不再归为助手不可用。
+
+准备结算在 `turn_end` 和历史轮次中带回 `generationPreparation` 与 `generationContext`。`generationContext` 的 `ready` 形状为 `{ schemaVersion: 1, status: "ready", rawPrompt, historyRevision, operation, prompt, constraints: [{ turnId, text }], references: [{ resourceId, role, attachment }] }`，或 `{ status: "needs_clarification", question }`，或 `{ status: "not_generation", reply }`；`rawPrompt` 是独立保留的用户原始要求，`constraints` 只包含已验证的用户历史约束，最多 32 条，`references` 最多 16 项。`attachment` 由宿主从已校验候选表回填，模型不能自行提供可信元数据。`create` 不带参考，`edit` 仅用于图片且必须恰好有一个 `edit-target`，`reference` 必须带参考且不能带 `edit-target`。支持角色为 `edit-target`、`identity`、`style`、`composition`、`first-frame`、`last-frame`、`motion`、`audio`，按目标媒体类型验证；不存在的资源、重复身份、冲突角色或不匹配类型均使准备失败。原始模型 JSON、冻结输入和候选表不进入公开回复正文。
+
+生成准入时，客户端必须把 `draft.intent` 与本次 `request.input.metadata.generationIntent` 原样对应提交；服务端会再次校验意图、资源顺序、用途和当前用户归属，并从资源记录回填 MIME、大小、时长等元数据后再交给任务适配器。客户端提交的 URL、data URL、类型和字节数不具有权威性；元数据结构错误、未知字段、引用顺序变化或资源状态变化都会在任务准备前拒绝。服务端还会比较私有冻结的 `Input`/`Result`：原始提示词、规范化提示词、生成偏好、准备类型、操作类型和有序参考必须与 `ready` 结果一致；首次准入必须带 `originTurnId`，且来源轮次必须属于同一用户和会话。
+
+只有 `ready` 才由可信 UI 使用用户原始创作要求、实际参考资源及原有配置快照调用生成准入端点，不使用模型扩写的提示词替换用户原文。执行提示词由 `rawPrompt.trim()` 与已验证的用户历史约束按固定规则拼接，原始要求与执行提示词分开保存。`generationPreferences` 中 `requestId` 最长 80 字符、`model` 最长 256 字符、`count` 为 1–15 且视频必须为 1；每个白名单 `options` 值最多 256 个 UTF-8 字节，提示词最多 24,000 字符，澄清问题最多 16,000 字符。允许的选项仅为 `size`、`quality`、`transparentBackground`、`videoSeconds`、`vquality`、`videoGenerateAudio`、`videoWatermark`、`videoArkPrivateAssetUpload`、`seedreamMode`、`seedreamMaxImages`、`seedreamOutputFormat`、`seedreamOptimize`、`seedreamWatermark`；不保存渠道凭据。准备完成不等于已生成；澄清、文字回复（`not_generation`）、失败、取消、能力不支持或结果未知时不得降级为无上下文生成。断流沿原请求身份读取持久回执。
+
+准备请求可同时携带 `generationTemplate: { type, operation, provider?, model, logicalModelId?, input }`：界面在下发时按当前模型配置组装、不含参考素材的生成请求。`type` 必须为 `canvas_<generationPreparation>`；Go 在冻结前删除 `input.config` 中的 `apiKey`、`secretKey`、`headers`、`baseUrl`，模板随冻结输入保存在本轮记录中，不转发给宿主。准备以 `ready` 结算后，Go 依冻结结果补入所选参考资源（元数据以资源库为准）、编译执行提示词，并以 `generationPreferences.requestId` 为幂等身份经同一生成准入提交，无需界面在线；浏览器自定义渠道的凭据已从模板剔除，Go 无法提交，这类请求仍由界面提交，且不会为此留下草稿；同一身份的界面提交与自动提交收敛到同一运行记录，界面提交前应先读取 `GET /creation-conversations/:id/generation-requests/:requestId`。已被 `.../resolve` 封存的请求不会自动提交。进程在结算与提交之间中断时，后台恢复循环按同一身份补交；只处理结算后 15 分钟内的请求，同一请求补交连续失败 3 次后不再重试，更早或已放弃的请求交给界面读取回执后决定。重试准备轮沿用原 `requestId`，界面同样先读回执，Go 已提交时复用原运行记录，不再重复提交。未携带模板的请求仍由界面提交。
+
+准备结论为 `needs_clarification` 时，界面在该准备轮上显示问题卡。用户回答后，界面以新的 `generationPreferences.requestId` 重新准备原请求，并携带 `generationClarification: { question, answer, fromTurnId? }`：`question` 与 `answer` 各最多 2,000 字。宿主把回答作为参考资料放在用户消息之后，只用于确定参考素材、修改对象与操作类型；提示词仍为原请求的用户原文，回答不会写入 `rawPrompt` 或 `prompt`。准备轮在 `turn_end` 与历史中带回同一 `generationClarification`，界面据 `fromTurnId` 把原问题标为已回答。该字段只在 `generationPreparation` 存在时转给宿主。
+
+用户停在图片或视频模式时，发出的话不一定是生成要求（例如“你整理下上下文”）。模型判断当前输入既不是画面描述、也不是对已有作品的修改要求，或拿不准是否要生成画面时，准备以 `not_generation` 结算：`reply` 是给用户的文字回答（宿主限 8,000 字，Go 限 32,000 字节），同时写入该轮的 `reply` 与 `contentParts`；不带 `prompt`、`operation`、`references`、`constraints` 或 `question`。Go 不自动提交，界面释放本次请求、显示文字回复，并在旁边提供“仍然生成”。用户点击后，界面以新的 `generationPreferences.requestId` 按原文、原附件和原参数重新准备，并携带 `generationConfirmation: { fromTurnId }`（`fromTurnId` 必填，最多 128 字节，只能与 `generationPreparation` 同时出现，否则 HTTP 400）。宿主在用户消息后追加确认说明；带确认的准备不能再返回 `not_generation`，模型仍可返回 `ready` 或 `needs_clarification`。准备轮在 `turn_end` 与历史中带回同一 `generationConfirmation`，界面据此把原回复标为已改为生成。重试失败的准备轮沿用原轮次的确认标记。
+
+创作范围的文本轮可以返回 `generationProposals: [{ id, type: "creation_generation", kind: "image" | "video", title, prompt, options? }]`，由模型通过只读工具 `generation_propose` 提交，每轮最多 4 个；标题最多 60 字，提示词最多 4,000 字。`options` 是参数意图而不是模型取值：`aspectRatio`、`quality`（`standard` / `high` / `max`）、`seconds`（仅视频），以及仅图片使用的 `gif`、`frameCount`（2–16）、`frameDurationMs`（20–2000 毫秒）。GIF 是图片的输出格式，不走视频；动图方案的帧尺寸由模型决定，宿主会丢弃其中的 `aspectRatio`。点击“去生成”时按所选模型能力映射，不支持的项保留原设置；图片方案同时决定动图开关，静态方案会关闭此前打开的 GIF。方案只是展示数据：界面显示为卡片，点击“去生成”把提示词带入对应模式的输入区，生成仍由用户点击生成按钮经上述准备与准入路径提交，方案本身不创建草稿或任务、不产生费用。它与画布的 `proposals` 是不同字段，画布会话不提供该工具。用户点击失败准备轮的重试时，复用冻结输入与原生成参数，成功后沿原生成请求身份准入；已有媒体任务则使用原任务 ID 重试，重连和历史读取不会重新生成。该准备链路不替代资源校验、原子任务准入或后端授权。
+
+上下文准备消息被服务端接收后，输入区立即消费本次已发送的文本与附件，不等待媒体任务生成完成；准入被拒绝时保留原输入。清空以请求标识及提交快照为边界，发送后新写入的草稿不得一并清除。
+
+| 端点或共享操作 | 行为 |
+| --- | --- |
+| `POST /creation-conversations/:id/generate` | 仅可信 UI；提交稳定 `clientRequestId`、完整 `draft` 与现有任务 `request`，直接进行资源、配置、数量和归属校验，并原子准入全部任务；所有首次请求都必须携带 `originTurnId`，指向当前用户、当前会话内已结算且未撤销、具有同一私有 `ready` 结果的 `context:<clientRequestId>` 轮次。服务端同时校验来源、冻结输入哈希和 proposal version；重复请求返回原回执。此入口拒绝 `request.input.metadata.retryOf`，不能通过重试创建新生成记录。上下文轮次与生成任务分属不同持久化边界，不宣称跨数据库原子提交 |
+| `POST /tasks/:id/retry` | 在原任务上重新入队，保留任务 ID、提示词、参数、参考、原提交和消息关联；创作任务还需校验原提交的批准未被撤销。创作单项、画布单项、批量失败项和任务中心均复用此入口，不新建 run、submission 或 task。结果未知、输入不可重试及原授权失效时继续拒绝；成功任务的暂停交付仅恢复原结果取回 |
+| `GET /creation-conversations/:id/generation-requests/:requestId` | 只读查询原请求及 submission，已绑定项带归属校验后的 `task` 状态和逐项 `outputs`，不重新生成。会话归属正确但该请求尚无运行记录时返回 HTTP 404、`reason=creation_request_pending`；会话不存在或无权访问时为 `not_found`；会话已删除或不是助手对话时返回 409 |
+| `GET /creation-conversations/:id/generation-requests/:requestId/events` | SSE 跟随单个请求：`event: state` 的 `data` 为 `{ sequence, state, detail? }`，`state` 取 `waiting`、`draft`、`submitted`、`cancelled`，后两者为终态，发送后结束本流；状态只会前进，`id` 与 `sequence` 是状态的固定序号（1–4），断线用 `Last-Event-ID` 或 `?after=` 续传时只收到比已见状态更新的状态，不重复推送当前状态。服务端前 15 秒每 750 毫秒读取一次回执，之后每 2 秒一次。首次读取先校验会话：只有 `creation_request_pending` 进入 `waiting`，会话不存在、已删除或不可用时直接返回错误；客户端遇到 408、429 以外的 4xx 不再重连 |
+| `POST /creation-conversations/:id/generation-requests/:requestId/resolve` | 仅可信 UI；已提交返回原回执，未接纳请求封存为取消状态，阻止迟到的旧请求执行后再开启新请求。会话不存在为 404，已删除为 409 |
+| `creation.draft.get`、`GET /creation-conversations/:id/drafts` | 默认最近 100 条生成记录及 submission；HTTP 查询中已绑定项带 `task` 状态和逐项 `outputs`。HTTP 支持 `beforeDraftId` 向前读取，游标须属于当前用户和会话 |
+| `GET /creation-runs/:id` | 归属校验后的详情读取，submission 中的 `task` 投影包含生命周期、结果状态和逐项 `outputs`；历史缺少任务回执时读取原提交 |
+| `DELETE /creation-runs/:id/submissions/:submissionId/outputs/:outputIndex` | 仅可信 UI；移除当前用户已成功生成并入库的一项，`outputIndex` 从 0 开始。返回更新后的任务。检查父操作、提交和任务归属，以及项目、画布、任务等引用；仍被引用或尚未完成入库时返回 409。重复移除幂等，保留原任务和资源文件，不触发生成 |
+| `creation.draft.upsert` | 保留业务草稿操作；文本创作轮次不开放此工具，服务端也拒绝模型轮次写入 |
+| `POST /creation-drafts/:id/prepare`、`confirm`、`cancel` | 原草稿内部校验与提交能力，仅可信 UI；创作页不再展示逐次确认流程 |
+
+新媒体请求中的 `draft` 必须提供当前会话、图片或视频类型、提示词、模型、数量、参数与明确参考资源；`id` 为空、`expectedRevision=0`，不使用默认数量标记。请求标识非空且最多 80 字节，生成请求体限制 2 MiB。同一用户、会话和请求标识复用原记录与任务 ID；更换草稿内容返回冲突，已封存的标识不能重新提交。原请求参数快照和任务回执是执行事实，模型无法调用上述写入入口。
+
+服务端复用现有准备签名、任务适配与事务准入；普通渠道、逻辑模型、自定义渠道均保留。图片数量为 1–15 个单次任务，视频为 1；固定多输出协议的产物数由原协议决定。生成与请求核对在应用层串行，核对不会提交模型任务；没有原记录时创建取消墓碑，迟到生成请求被拒绝。草稿不保存原始密钥，持久任务沿用凭据保护，响应任务脱敏。
+
+附件 `kind=file` 仅用于资料分析。`document.read` 只读取已授权真实资源，纯文本每文件最多 32 KiB；PDF/Office 当前不解析正文。媒体生成按所选模型验证参考类型、数量与状态，删除保护包含创作记录和对话引用。取消媒体任务继续使用原任务 API，与停止助手回答区分。
+
+### 视频预览
+
+`GET /resources/:id?metadata=ensure` 校验归属并补齐已保存音视频的缺失时长、视频尺寸，返回并持久化最新资源字段；检查失败保留原文件和就绪状态。请求取消返回 HTTP 499（`request_cancelled`），检查超时返回 HTTP 408（`timeout`），可重新查询原资源。此接口不会提交模型任务。
+
+`POST /resources/:id/playback` 校验资源归属，为已上传完成的本地 H.265 或 MPEG-4 Part 2 视频按需准备 H.264 预览，返回最新资源状态。已在处理或已完成时复用现有任务和文件，失败后再次请求可重试。导入和应用启动不会主动转换全部视频。
+
+`GET /resources/:id/file?variant=playback&proxy=1` 在副本就绪时读取预览文件。原文件下载和模型素材引用不改变。预览尺寸不超过 1920×1080，保持比例，不放大小视频。
+
+`DELETE /resources/playback-cache` 清理当前用户已完成或失败的本地预览记录和副本，返回 `{ cleared }`。正在转换的预览和原资源不删除；其他用户的缓存不改变。
+
+### 素材与操作
+
+素材保存和批量同步会去除 `id` 首尾空白；未提供或仅含空白时生成 ID。数据库记录与返回素材文档使用同一个 ID，客户端后续更新应沿用该 ID。未识别的扩展字段和 `metadata.favorite` 会保留。
+
+`DELETE /assets/:id` 校验素材归属及业务引用。清空回收站时传 `expectedStatus=archived`，在删除事务内再次检查状态；期间已经还原的素材返回 409 并保留。该参数只接受 `archived`，其他值返回 400。省略参数保留普通删除语义，仍须通过引用检查。
+
+`GET /ops` 返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /ops/:op` 执行单个操作。
+写操作必须带 `opId` 作为幂等键（同一 `opId` 同参数回读原结果，不同参数返回冲突），并按操作声明的
+`expectedRevision` 做原子 CAS：缺少读取时的 revision、或 revision 已过期，都会被拒绝，不会覆盖别人刚写入的内容。
+字段落点由画布能力描述符声明（例如生成类节点的可编辑提示词落在 `metadata.composerContent`，也就是画布编辑器
+读取的字段），操作层不自行拼文档形状。
+
+参数解析在所有层上都严格：顶层以及 `patch`、`nodes` 等嵌套对象出现未知字段时整批拒绝（`unknown_field`），
+不会部分执行却推进 revision。schema 声明的 `params.operationId` 与请求信封的 `opId` 同时出现而又不一致时返回
+`operation_id_conflict`，不会自行挑选其中一个身份。外部 MCP/CLI 的能力描述保留 `operationId` 作为稳定幂等键；
+内置助手宿主自己生成幂等键，因此它看到的能力描述不含该字段。
+
+### 助手回合归属
+
+内置助手宿主调用 `/ops/:op` 时出示自己的宿主凭据 `X-vetra-Agent-Token`（由后端注入宿主进程，页面与
+外部客户端拿不到），并带上后端在 `/assistant/chat` 中签发、随转发体下发的 `X-vetra-Agent-Turn`。
+后端按该回合记录读取这一轮被验证过的范围，而不是信任任何调用方自报的列表：
+
+- 会话默认范围是当前画布，加上当前画布文档里真实关联的素材与生成任务（沿用画布既有的媒体引用解析）。
+- 界面上明确 @ 引用或附加的素材、画布在对话入口逐项校验归属后写入回合记录；当前画布模式中，额外画布只读。
+- 当前画布模式拒绝跨画布写和无关素材/任务读取，并隐藏工作区级列举（`asset.list`、`canvas.search`）。只读与完全访问模式开放本用户工作区读取；完全访问允许带目标 ID 的跨画布写入，所有目标仍在领域服务校验当前归属。
+- 已登记读写客户端与 owner 直连保持原有工作区读写能力；它们即使拿到 `turnId` 也不能出示归属，带上回合头会被拒绝。
+- 回合只在开启期间接受归属；结算或撤销之后不再接受新写入，模型侧也无法自己生成授权。
+
+内置创作助手的浏览器侧只使用同源代理：
+
+| 端点 | 说明 |
+| --- | --- |
+| `GET /assistant/status` | 免身份的宿主状态查询（不含任何凭据）；未就绪时返回明确原因而不是空回复 |
+| `POST /assistant/ui-session` | 签发短期限 UI 会话凭据；需本机同源，并且能出示 owner 凭据（或显式本地引导开关） |
+| `POST /assistant/chat` | NDJSON 流式对话：先用 `session` 行返回实际 `sessionId`，再发 `text_delta` 增量与 `turn_end` 结算；断流或 `observer_error` 不表示结算。旧 JSONL 会话交接后重复请求复用其 Durable 接续会话，界面应立即保存 `sessionId` 用于恢复。可带 `references: [{kind,id}]` 追加已校验的素材/画布引用；宿主凭据与模型密钥由后端注入，页面不接触 |
+| `POST /assistant/cancel` | 取消正在进行的助手回合 |
+| `POST /assistant/questions/cancel` | 取消一组尚未回答的澄清问题，返回已取消的问题 ID |
+| `GET/PUT /assistant/host/config`、`POST /assistant/host/start|stop` | 宿主生命周期：需 owner 凭据 + 本机同源；启动命令只取本机配置，绝不接受请求体传入的可执行命令 |
+
+创作页与画布助手在查询宿主状态前等待本地模型配置水合和保存。状态查询与显式重启使用 40 秒超时，覆盖宿主启动等待；普通业务请求仍沿用原超时。连接正常时每 15 秒复查，启动中或暂时连接失败时每 2 秒复查，窗口重新获得焦点、回到前台或网络恢复时立即复查；同一面板的状态查询串行执行，离开面板或切换账号会取消旧查询。历史读取遇到临时连接故障会在后台恢复，确定的配置或权限错误保留可见提示。连接恢复只重读状态与历史，不自动重放对话；运行中的宿主不会仅因健康检查超时而被重启。
+
+按轮撤销不依赖浏览器流或宿主的最后一条消息：轮前文档由后端在转发前落盘，变更摘要由该轮自己的写入回执重建，
+因此浏览器断流（没有 `turn_end`）、用户取消或后端在回合中途重启之后，已经落地的助手写入仍然可以撤销。
+宿主对模型请求与工具步骤各自有单轮上限（`VETRA_AGENT_MAX_REQUESTS_PER_TURN`、
+`VETRA_AGENT_MAX_TOOL_STEPS_PER_TURN`），按轮独立计数、下一轮从零开始；总预算
+`VETRA_AGENT_TOTAL_REQUEST_BUDGET` 默认关闭，只有显式配置才启用。
+
+### 外部客户端连接
+
+桌面设置的「外部 Agent」提供 Codex、Claude Code、Claude Desktop、Cursor 及其他 MCP 客户端的接入配置。Claude Desktop 使用开发者设置中的 `mcpServers` JSON；Claude Code 使用终端命令，Windows 命令需在 PowerShell 运行。保留其他 MCP 服务配置，连接时保持 Vetra 开启。
+
+配置固定使用随包 CLI 的绝对路径和 `VETRA_DATA_DIR`，避免客户端继承的环境选错工作区。Windows CLI 为主程序旁的 `cli/vetra.exe`，不要把桌面主程序 `Vetra.exe` 用作 MCP 命令。安装文件不完整时，`POST /agent-clients` 返回 412 / `cli_unavailable`，不签发凭据；重新下载并完整解压后重试。
+
+MCP 使用官方 Go SDK 的 stdio transport；stdout 只写协议消息，启动诊断写 stderr。未发现运行实例时返回 `runtime_not_found`，不猜测默认端口；读取操作清单的启动等待上限为 5 秒。
+
+使用运行时发现地址的 CLI/MCP 会在每次调用前重新读取当前实例，桌面重启换端口后，下一次调用连接新实例。显式设置 `VETRA_BASE_URL` 时保持固定地址。连接失败不会自动重发写操作，以免重复执行已送达的请求。
+
+Windows 的运行地址描述文件位于用户目录的 `.vetra/runtime/`，按数据目录的规范化路径摘要分开保存，并校验工作区身份。该位置在 AppData 外，客户端不再读取 AppData 中旧的 `runtime.json`，避免 Microsoft Store/MSIX 客户端的私有副本遮住真实实例。数据库和素材仍留在原工作区。升级后保持 Vetra 开启，并在「外部 Agent」重新生成连接配置。
+
+### 只读边界
+
+桌面实例的已登记外部客户端使用自身 ID 与 Bearer 凭据访问 `/ops`、`/ops/:op` 以及业务目录列出的 REST 接口，不需要也不应持有桌面启动令牌。`GET /business/tools` 从当前挂载的业务路由生成目录，包含方法、路径、参数 Schema 和收费提交标记；只有目录中的方法与路径接受外部凭据。业务调用复用原 handler/service，继续检查归属、参数、余额与版本冲突。外部凭据不能签发客户端、换取 UI 会话、读取既有密钥或控制内置宿主、更新器。内置 UI 会话签发另需 Tauri 私有桥提供的独立 `X-vetra-UI-Bootstrap` 凭据；仅有 `X-Desktop-Token` 不足以签发。
+
+外部 Agent 的执行审批由连接的 Agent 负责。新连接不再显示权限选择，缺省签发完整创作访问；历史明确签发的只读连接保留只读，可重新连接取得新凭据。MCP 从同一业务目录与共享操作目录注册工具。CLI 使用 `ops call <operation> --params '<JSON>'` 调用共享操作，使用 `business discover`、`business call --tool <id> --params '<JSON>'` 和 `business upload --file <path>` 发现、调用和上传。上传文件由外部 CLI 在本机读取，再经资源、技能或插件上传接口发送；后端不接受任意本机文件路径。模型配置读取会隐藏所有渠道密钥；带 `expectedRevision` 保存配置时，密钥字段缺省或为空会保留已有值。
+
+只读是**操作层与 MCP 的策略边界，不是操作系统级隔离**：同一台机器上持有 owner 凭据的进程本来就能直接访问数据目录，
+因此历史只读凭据和客户端主动选择的只读过滤只收紧该连接的工具能力，不能限制本机其他程序。
+
+- 能力模式只由身份决定：已登记客户端的模式来自服务端登记，请求体与查询参数都不能提升或放宽它。
+- `vetra --read-only`（`ops list` 与 `mcp serve`）在客户端本地再次收紧：即使服务端返回了写操作，也只暴露 `readOnly` 操作。
+- 服务端对写操作始终按登记权限拒绝只读客户端（`read_only_client`），不依赖客户端自觉。
+
+内置 Pi 使用另一份按回合保存的权限：`POST /assistant/chat` 可带 `permissionMode: "read-only" | "canvas" | "full-access"`。缺省和旧记录为 `canvas`，不自动升权。只读能查看本用户工作区内容，不能修改、渲染或提交生成提议；当前画布模式保留当前画布写入范围；完全访问能读本用户工作区并修改所有画布。权限在 Go 开始回合时固定，补充输入不能改变，宿主恢复前重新读取；执行中的界面选择器显示该回合权限。技能仍只能读取本轮选定的固定版本，完全访问不开放宿主机 shell。
+
+技能正文按 UTF-8 字节计量：单个正文最多 256 KiB，每轮所选技能正文合计最多 512 KiB，正文完整读取，不静默截断。超限返回 `skill_instruction_too_large`。技能校验发生在开始回合前；此阶段拒绝以及宿主读取请求体时返回的 `body_too_large` 均标记 `X-vetra-Turn-Admission: rejected`，客户端可以修改输入后再次发送。其他结果未知的错误仍需读取回执，不能直接重发。
+
+跨画布回合在第一次写入每张画布前，于业务操作同一事务内保存原文。结算返回 `change.canvasChanges`；单次撤销先校验全部目标，再在一个事务内恢复。任何目标在该轮之后被修改，整组撤销返回冲突，不恢复部分画布。内置暂不提供非画布的 `conversation.message.attach`；外部调用保持开放。
+
+## 生成确认与重放
+
+`POST /assistant/chat` 的 `clientRequestId` 在同一用户、业务范围内标识一次请求；相同标识提交不同正文、附件或授权范围时返回 HTTP 409、`reason=turn_id_conflict`，不转发本次请求。创作范围中，后端成功核对原轮次归属与当前状态后，响应可带 `details.conflictingTurn={turnId,state: "open" | "settled"}`；没有可核对记录时省略。`X-vetra-Turn-Admission: rejected` 仅描述本次冲突请求，不能证明原请求没有执行。仅原回执明确为 `settled` 时，客户端可保留当前草稿并换新标识，等待用户核对后手动发送；`open`、状态缺失或结果未知时保留原身份，不自动换号或重发。轮次结束不代表关联媒体任务已经完成，也不重复创建已有媒体任务。
+
+`GET /assistant/history` 的每个轮次包含 `undone`，从当前用户和画布的持久化撤销回执读取。页面重开后仍显示已撤销；回执不存在或不属于该用户/画布时不泄露其状态。
+
+Durable 的 `turn_end` 与 `GET /assistant/history` 已结束轮次可以包含 `completedAt`（ISO 8601）：由宿主生成本轮终态记录时写入，同一记录在结算重试、重连、刷新和历史读取中复用；不表示媒体生成或素材交付完成。运行中的轮次不新增该字段，旧记录缺失时省略，不用 `createdAt` 或读取时间补齐。此字段保存在既有 Durable 文档，不增加业务数据库列。
+
+引用附件在模型提交前读取失败时，宿主在既有 Durable 文档保存失败轮次，并返回匹配原 `turnId` 的 `turn_end`：`errorReason` 保留 `media_probe_failed`、`media_image_invalid` 等机器原因，包含固定 `completedAt`，不调用模型或创建生成任务。客户端结束该轮等待，保留历史附件并显示可操作的读取错误；刷新读取同一失败记录，不自动重新生成。同一请求重放返回原失败记录。PNG、JPEG、GIF 参考图使用本机有界图片解码与 JPEG 预览，不要求公网 URL，也不依赖 ffmpeg/ffprobe；其他支持格式及影音检查继续使用原有媒体工具与归属、内容版本校验。
+
+`GET /assistant/history` 与 `turn_end` 中的 `skills` 和 `supplementInputs[].skills` 由后端按该轮保存的技能选择补上 `skillName` 与 `version`（选定时记下的名称和版本号，技能卸载后仍可显示）；宿主自报的名称会被丢弃。没有记录名称的旧轮次不带这两个字段，界面显示“已移除的技能”，不显示技能或版本标识。
+
+Durable 的 `turn_end.loadedSkills` 和历史轮次的 `loadedSkills` 记录本轮实际首次读取的技能版本；`GET /assistant/history` 顶层的同名字段返回当前会话累计加载记录，不受轮次分页影响。每项包含 `skillId`、`versionId`、`contentHash`、`skillName`、`version`、`turnId` 和 `source`（`selected` 表示随消息选择，`tool` 表示通过 `skill_load` 加载），不返回技能正文。相同版本再次选择不会重复加载或新增记录。界面的待发送选择与实际加载记录分开显示：移除选择只影响后续消息携带，已进入对话上下文的内容不会因此清除；需要独立上下文时新建对话。
+
+`POST /assistant/turns/:turnId/proposals/:proposalId/run`（请求体 `{ canvasId }`）在界面开始一项生成建议之前确认所属轮次仍然有效，本身不创建任务、不扣费。轮次已撤销时返回 HTTP 409、`code=409`、`reason=turn_undone`；轮次不存在或不属于当前用户/画布时返回 HTTP 404、`reason=turn_not_found`；建议标识格式无效返回 400。界面收到拒绝后不提交生成。
+
+历史轮次与流式 `turn_end` 均包含 `outputs: [{taskId, kind: "video", sourceRevision?}]`，用于展示本轮提交的免费本地渲染。Go 从成功的渲染操作回执恢复列表，重新校验任务用户、画布、类型及稳定操作编号，并覆盖宿主提供的同名字段。列表按回执创建时间排序，同时间以操作编号保持确定顺序；首版与后续修正版都保留。`sourceRevision` 来自提交渲染时记录的源画布版本，未知时省略。回执成功表示任务已接纳，不能代表成片已完成：页面继续使用已有的所属任务查询与认证资源播放接口。取消、回复失败或重开会话不会抹掉已经提交的渲染；读取列表不扩大助手工具权限。
+
+`POST /tasks` 可在 `input.metadata.clientOperationId` 提交一次确认的稳定编号（8–128 个 ASCII 字母、数字、冒号、下划线或连字符）。相同用户、编号及完整原始请求返回已有任务；更换模型、提示词、素材、参数或项目时返回 409，不创建第二个任务。Trace ID 和 Request ID 不参与比较。同一会话丢失回执时，只能重发内存中冻结的原请求，不能重新读取当前画布拼装请求。
+
+`GET /tasks/by-operation/:operationId?projectId=<画布 ID>` 只读查询当前用户在指定画布的原任务；无画布归属的创作任务省略 `projectId`，仅匹配原任务画布 ID 为空的记录，不扩大查询范围。未找到返回 404，不触发任务创建。画布在提交前保存操作编号和目标节点；刷新后使用此接口恢复，不额外保存带密钥的请求正文。查询失败或暂未找到时保留“提交结果待确认”，禁止自动换编号重提；再次点击生成会先查询原任务。409 内容冲突必须停止处理。
+
+旧任务若没有请求摘要，不能凭编号推断内容相同，因此拒绝重放，应先查询已有任务。此编号仅保证本地任务不重复创建，不代表上游扣费或取消结算已经确认。
+
+标准 OpenAI Images 配置中的 `gpt-image-2` 默认质量为 `low`，设置面板保留低、中、高三个选项；旧内置配置中的自动质量迁移为低质量。任务提交时，image2 的空值、`auto` 和 `any` 明确发送为 `low`，用户选择的中、高质量及 1K/2K/4K 尺寸保持原值。GPT Image 2.5 的默认质量与完整质量选项不变，工作流参数不受此规则影响。
+
+## 分片上传与图片细节读取
+
+`POST /resources/uploads` 返回 `uploadId`、`chunkSize`、`chunkCount` 以及从 0 开始的已收分片编号 `received`。重试时复用同一个幂等键；回执只包含当前用户会话中大小完整的已收分片，客户端只上传缺失部分。非法回执会停止上传；取消信号继续向下传递，完成合并仍须通过原来的归属、配额和完整性校验。
+
+共享操作 `media.overview` 和 `media.inspect` 对图片返回 `image: { view, width, height, originalWidth, originalHeight, crop? }`。PNG、JPEG 保留原始字节和像素，不因 3 MiB 或 2400 万像素阈值而拒绝或缩小；常见图片检查不依赖 FFmpeg。媒体源仍受通用 256 MiB 源文件读取上限约束。
+
+`media.inspect` 和 `media.check` 的工具参数声明要求非空 `expectedVersion`，值来自同一素材的 `source.version`；没有版本时先调用 `media.overview`，版本过期时重新读取概览。图片附件预读取若已从概览取得实际图片，直接复用该图片，不再重复检查整图。宿主将实际图片、来源版本及可复用的 `inspectParams` 一起交给模型：普通内容分析可直接进行，局部细节检查在同图参数上添加 `imageCrop`。音视频仍须按目标区间实际查看或听取。
+
+`media.inspect` 可传 `imageCrop: { x, y, width, height }`，坐标是相对原图左上角的比例，范围必须完整位于图内，宽高大于 0。仅用于图片的零区间 `frames` 检查，输出原像素区域、不缩放；越界、非图片、音视频模式或非零时间区间会拒绝。资源归属、节点/素材关联和 `expectedVersion` 校验不变。
+
+创作助手读取本对话已完成的生成结果时，媒体操作使用 `{ canvasId: "", conversationId, resourceId }`，不能混用 `nodeId` 或 `assetId`。宿主从后端确认的会话范围构造引用；后端同时校验当前回合的对话范围、对话归属及生成结果关联，只接受未删除的 Durable 对话中已成功交付、未撤销、未回退且资源已就绪的输出。单独持有 `resourceId` 不授予读取权限，历史媒体再次读取仍校验有效关联与内容版本。`scope_denied` 在界面显示资源访问范围错误，不再笼统显示助手不可用。
+
+## 生成恢复与结果绑定
+
+图片收到完整的 HTTP 400/422 输入拒绝，且没有供应商任务标识、重放或已接受证据时，保留明确的输入错误分类。该判断不能覆盖之前已经发出且结果未知的尝试，不能据此自动重发。历史摘要缺少完整原始证据时，继续保留 `submission_unknown` 的重试保护。桌面任务超时读取当前 Service 的本地运行策略，不通过临时实例丢失运行模式。
+
+视频下载按原任务身份保留断流字节，后台重试和手动取回可复用同一断点。缓存身份不持久化签名 URL 的查询参数；续传仍校验文件位置和验证器，身份不符时重头下载。服务端忽略 Range 返回 200、拒绝 Range 返回 400/416 等情况会按合同重置；401/403 等认证失败保留已有数据。状态查询与签名地址刷新不使用视频文件的断点缓存，跨域重定向不携带供应商凭据。
+
+视频节点原地再生成时，保留旧视频供查看，新的结果正式绑定后替换。旧素材不证明新任务已完成；完成判断仍核对本次任务的输出资源或已应用回执。素材提示词保留节点身份引用，在最终输入列表确定后编译成协议序号，不在节点重排时改写成显示编号。视频提示词长度规则见 [视频提示词长度](./video-prompt-limits.mdx)。
+
+## 任务诊断
+
+`POST /diagnostics/environment` 接收 `repair` 布尔值，检查当前工作区的存储、剩余空间、媒体工具、可选模型和代理配置。`repair=true` 只重建缺失的固定临时目录；已有文件、符号链接和项目均保留。接口不接受路径或命令，沿用工作区身份和桌面信任校验。导出的 ZIP 增加 `context/environment.json`，浏览器能力作为固定布尔字段写入 `context/runtime.json`。详细状态和适用范围见 [环境自检](./environment-check.mdx)。
+
+任务提交前无法读取或解密本地算力凭据时，返回 HTTP 500、`reason=local_credential_failed`，不创建生成任务。安全摘要区分密钥文件缺失、读取权限不足、密钥长度异常和解密失败，不返回密钥、密文或本地路径。客户端将其显示为本地算力连接错误，禁止自动重试；复制排查信息保留响应的 `X-Request-ID`、HTTP 状态及凭据读取阶段，不归类为模型参数错误。
+
+本地生成结果写入遇到 Windows 磁盘空间不足、POSIX `ENOSPC` 或 SQLite 磁盘写满时，生成错误分类为 `local_disk_full`。提示清理 Vetra 数据目录所在磁盘，并优先取回原任务结果，避免重复生成。上游返回的磁盘错误不据此推断为用户电脑磁盘不足。
+
+诊断包的 `client/events.jsonl` 保留业务错误 `reason`；`backend/tasks.jsonl` 导出经过脱敏的 `failureDiagnostics`，包括已采集的失败阶段、请求 ID、上游任务 ID、执行结果和错误摘要。历史记录缺失的信息不会补造。
+
+章节分镜替换与角色候选写入可携带 `sourceTaskId`。服务端核对原任务、用户、项目、章节和生成类型，并将结果写入与稳定操作回执放在同一事务中。同一任务和内容重放返回原回执，不覆盖之后的人工编辑；更换内容返回 `409 operation_id_reused_with_different_payload`。分镜仍须提交批准时的 `expectedRevision` 与 `expectedShotIds`；冲突为 `409 project_revision_conflict` 或 `project_unit_shots_changed`。
+
+`GET /projects/:id/chapter-apply-receipts?taskIds=` 查询最多 100 个任务的已提交回执。页面不以更新时间猜测是否写入；没有回执的分镜结果保留待核对，确认后可直接写入，不重新生成。
+
+`POST /tasks/:id/query-provider` 用于取回失败视频任务或声明式异步图片任务的原有结果：校验归属、持久化的供应商任务 ID 和协议支持后，只查询状态及下载，不重新提交生成。恢复成功会保存任务结果并登记产物；正在处理时返回 `recovered=false`。图片结果通过既有交付流程保存为独立本地资源，拆层弹窗的“继续获取原任务”会等待这些资源就绪；上游仍在处理时继续查询同一个任务，停止等待或查询失败后保留原回执。没有原任务 ID 的记录不能凭本地 ID 自动找回。同步图片协议不具备查询能力时拒绝恢复。已发出但未取得回执的提交标记为 `submission_unknown`，阻止付费重试；明确限流、鉴权拒绝或尚未发送的请求保留对应错误类别。
+
+操作层 `task.get`（助手工具名 `task_get`）查询失败任务时，还返回 `submissionUncertain`、`retryBlocked`、`providerTaskAvailable` 和 `failure: { category, message, httpStatus? }`。错误信息采用统一生成错误分类后的安全文案，HTTP 状态仅在已采集有效诊断时返回，不透传上游原始响应。`submission_unknown` 强制保留提交结果未知语义；本地 `status=failed` 或 `resultState=FAILED_PERMANENT` 不能证明上游没有生成或没有扣费。没有供应商任务 ID 时应保留记录向渠道方核对，不用新草稿绕过重复提交限制。创作卡的“刷新原任务状态”只读取 `GET /tasks/:id`，不提交生成，也不等同于查询供应商。
+
+视频结果优先下载供应商返回的地址并保存到本地。实际传输开始后，连续 10 秒没有收到数据会结束当前下载；持续传输的大文件不受 10 秒总时长限制。使用所选供应商已知原任务的查询协议获取新地址，不重新提交生成。同源下载保留该协议的认证方式，外部媒体和跨域重定向不携带供应商密钥。视频轮询默认每 30 秒查询一次；显式配置的周期不变，继续尊重 `Retry-After`。
+
+支持原请求幂等恢复的图片渠道，只在通过本地检查和渠道并发限制、即将发出 HTTP 请求时消耗恢复发送次数。熔断或等待并发配额不消耗发送次数，但仍受任务取消、截止时间和恢复窗口约束；请求交给传输后发生的未知网络错误仍计入次数。此规则不为普通自定义渠道新增自动重发能力。
+
+图片提交前的同源 `GET /models` 用于协商恢复协议，超时上限为 20 秒，避免早于底层 15 秒 TLS 握手上限结束。探测超时或网络失败会停止本次提交，归类为 `request_not_sent`，保留手动重试入口，不标记为 `submission_unknown`；探测失败不会绕过协商自动发送生成请求。实际图片 POST 已发出后返回的未知结果仍保留禁止重复提交的保护。历史缺少原始预检证据的失败记录不自动改写。
+
+NewAPI Channel 2 视频的暂时下载断连会保留原任务 ID 并继续后台取回，自动恢复最长到任务开始后 24 小时；超出窗口后可在失败任务详情手动取回。任务日志接口提供脱敏的 `summary`，不返回原始 `message` / `payload` 内容；摘要不写回数据库。
+
+任务列表与详情中的 `errorCode` 是 Vetra 归类后的错误类别，不能当作上游原始代码。v33 起失败任务另带 `failure` 对象：写入终态时一次性归类的结构化结果，字段见数据库文档 `tasks.failure`。有 `failure` 时 `errorCode`、`error` 和任务状态都由它推导，不再从 `error` 文本反推；旧任务没有 `failure`，仍按 `error` 文本归类。客户端应优先读取 `failure`，展示文案按 `category` 查共享字典。已识别的 SQLite 缺表/列、锁定、只读、I/O 和约束失败使用 `local_storage`，提示本地数据库无法读写、不自动重试；不能因为外层 HTTP 400 把它归为模型参数错误。判断只读取实际错误消息，不读取请求或提示词回显。新记录的失败任务可包含 `failureDiagnostics`：`source` 区分本地校验、上游 HTTP / 业务响应、本地结果处理及未知来源；`summary` 保存脱敏后的错误摘要，另带实际记录到的 `providerCode`、`httpStatus`、`param`、`requestId`、`providerTaskId`、`stage` 和 `capturedAt`。缺失信息不推断或补造。`createdAt` 是任务创建时间，`completedAt` 是结束时间，均不等于错误记录时间。
+
+诊断字段在本地 schema v3 中以可空文本列保存，旧任务不补写原始错误，重试会清除上一轮诊断。任务列表、详情和画布的“复制排查信息”使用同一份诊断；复制内容不包含请求正文、提示词、凭据、素材 URL 或本地文件路径。`providerRequestId` 可能是供应商任务标识，在复制内容中标作“服务端关联 ID”，与 HTTP 请求 ID 分开。
+
+`failureDiagnostics` 同时保留本轮执行证据：运行版本和平台、任务配置中的模型/尺寸/质量/数量、提示词长度、参考素材数量与图片大小、本地参考图限制，以及最多 8 次请求（首次及最近 7 次，省略数量另计）的发起状态、HTTP 状态、请求 ID、开始时间、耗时和字节数。任务配置不等于最终出站参数；协议可能转换或省略字段，核对实际发送值须凭请求 ID 关联请求日志。HTTP 200 仅表示收到响应；`executionResult=completed` 才表示生成处理完成。转后台回查时状态为 `pending`，同一次任务继续累积有界轨迹并保留首次请求。成功任务也保存这些证据，以便区分后续本地保存失败或画布应用失败（复制内容来源为 `client_result`）。请求轨迹覆盖统一 Provider HTTP 客户端；旧记录、未经过该客户端的插件请求或上游未提供的 ID 仍可能缺失，不能仅凭空轨迹推断未发送。
+
+
+
+生成结果正在取回时，任务详情与列表的 `delivery.outputs[]` 给出该任务每个输出的 `downloadedBytes`、`totalBytes`（未知为 -1）、`bytesPerSecond` 和 `state`（`downloading` / `retrying`），供页面显示进度。它只存在进程内存中，不写数据库，取回结束即消失，重启后不保留；没有取回中的下载时该字段省略。
+
+客户端以持久化的 `resultState=READY` 为作品保存完成依据，该状态优先于暂存下载进度；`FAILED_PERMANENT`、`delivery_paused` 和 `delivery_timed_out` 也不继续展示下载中。已有关联 `materializedAssetId` 的输出不再计入下载进度。预览可访问不等于素材已保存：创作聊天在单项预览返回后提示正在保存，多项部分保存时显示已保存数量；完成后自动撤去进行中提示，停止仅为交付保留的状态观察。保存恢复入口明确标为“重试保存”或“继续保存”，沿原任务恢复，失败时保留作品并给出可重试反馈。
+
+生成成功后仍在下载的结果，可用 `POST /tasks/:id/cancel` 停止取回：生成状态保持 `succeeded`，`stage=delivery_paused`；单次下载满 15 分钟则停止并记为 `delivery_timed_out`。尚未取回的输出使用相同的 `materializationErrorCode`。暂停跨应用重启保留，后台不会自动重启；`POST /tasks/:id/retry` 对这两种成功任务只解除暂停，由交付 worker 继续取回原结果，不重新生成或取消上游任务。应用关闭会停止当前下载，未手动暂停或超时的任务在下次启动后恢复。
+
+创作聊天、任务中心及画布取回使用独立的 `POST /tasks/:id/recover-delivery` 恢复原任务的作品保存。仅接纳归属当前用户且生成状态为 `succeeded` 的任务；已 `READY` 时返回当前结果，永久交付失败、未完成和无权访问均拒绝。请求仅解除取回暂停，沿已有交付 worker 取回和入库，不调用生成、创建新任务或扩大重试范围。接口要求可信 UI 会话；Agent 工具或外部令牌不能借此批准生成。客户端继续观察原任务的 `resultState`、`outputs` 和 `delivery`，请求成功不表示作品已经保存完成。
+
+远程下载保留临时文件用于续传；鉴权过期的 401/403 不删除已有字节。签名参数变化时，仅同源同路径且持有强 ETag 的文件尝试续传，并核对响应 ETag 与总大小；不匹配时重新下载。供应商不支持 Range、缺少可靠校验标识或更换文件路径时可能从头下载。此能力不代表自动刷新供应商的过期签名链接。
+
+连接阶段确认整次 HTTP 请求（含重定向）都未取得可发送请求的连接时，失败类别为 `request_not_sent`，允许重试。已经取得连接、提交后丢失响应或重定向后失败，仍按提交结果未确认处理。旧任务缺少连接证据时，不会仅凭 `TLS handshake timeout` 文本自动解除重试保护。
+
+请求诊断增加 `transportPhase`（`connect`、`tls`、`request`、`response_wait`、`response`）和 `transportRoute`（`direct`、`proxy`），不记录代理地址或凭据。`dispatched` 表示已取得可发送 HTTP 请求的连接，不证明服务端已经收件；`requestBytes` 是请求体声明长度，不是实际发送量。诊断中的模型优先取任务执行快照，避免节点后来切换模型造成误判。
+
+## 明确不存在的端点
+
+`/auth/*`、`/admin/*`、`/payments/*`、`/wallet/*`、`/public/canvas-shares/*` 以及云存储配置端点不属于本地产品合同。
+
+旧内置 Agent 的 `/agent/*` 端点已随该功能退场，历史运行、偏好和记忆数据仍保留在本地数据库中。通用任务接口会按产品边界拒绝 `cloud_agent`、`cloud_agent_step` 和 `agent_memory_compact`，不会把它们当作普通生成任务执行。
+
+Provider、Protocol 与自定义渠道独立于 Agent 运行；Agent 使用本机保存的自定义文本渠道。
+## 本地技能
+
+常用保存在数据库，按当前用户隔离。`GET /skills/favorites` 返回 `{ skillIds: string[] }`；`PUT /skills/:id/favorite` 接收 `{ enabled: boolean }`，返回 `{ enabled }`，`enabled` 仅表示加入或移出常用，不是技能启用开关。`POST /skills/favorites/import` 接收 `{ skillIds: string[] }`，过滤不可见、重复或不存在的技能，不覆盖已有关系，返回最新常用 ID 列表。以上响应均使用统一业务信封。
+
+助手默认只接收常用技能的名称、ID 和短描述，正文按需读取；安装不自动加入常用，未加入常用的技能仍可手动引用。读取技能仍按用户、会话和固定版本校验，历史任务的技能要求不作为新任务的永久指令。
+
+`GET /skills` 返回当前工作区的技能与内置技能，支持 `page`、`pageSize`、`search` 和 `tag`，固定按最近更新排序。`GET /skills/available` 返回同一范围的完整可用列表，供创作与画布选择器使用，不依赖加入或收藏状态。
+
+`POST /skills`、`PUT /skills/:id` 接收 `skillName`、`description`、`instruction`、`tag`；`POST /skills/install` 通过 multipart 接收 Markdown 或 ZIP 及可选名称、简介、分类。自有技能可编辑或通过 `DELETE /skills/:id` 删除，内置技能只读。详情、文件、原始文件、包和包内搜索继续使用 `/skills/:id` 下的既有读取接口，所有读取均校验归属。
+
+`POST /skills/install/github` 接收 `{ url, ref?, subdir?, tag? }`，从公开的 `https://github.com/owner/repository` 或 `tree` 目录地址获取技能。`ref` 支持分支、标签或提交，缺省解析仓库默认分支；`subdir` 指定包含 `SKILL.md` 的技能目录。服务端将来源与提交记录保存到本地，不保存访问令牌，不提供定时拉取。
+
+GitHub 导入与手动更新遇到上游限流时返回 `429 / rate_limited`，请求超时返回 `504 / timeout`，仓库或分支不存在（含无法公开访问）返回 `400 / invalid_argument`，其他上游失败返回 `502 / bad_gateway`。限流额度对应后端实际使用的网络出口；系统代理出口的额度用完时，可等待恢复或切换出口后重试。仓库含多个技能时需要指定单个技能目录。浏览器对这两个操作等待最多 100 秒，覆盖后端最多三次、每次 30 秒的请求。
+
+`POST /skills/:id/sync` 仅允许当前工作区手动更新自有 GitHub 技能，返回 `{ skill }`。内容变化时生成新的不可变版本，保留历史回合固定的旧包；内容不变时不重复生成版本。本地名称、简介和分类保持不变，失败保留当前版本。技能详情包含 `sourceUrl`、`sourceRef`、`sourceSubdir`、`sourceCommit` 供手动更新和来源展示。
+
+移除 `/skills/added`、`/skills/:id/add`、`/skills/:id/like`，以及 `scope`、`sort`、自动更新、公开私有和社区展示字段。安装或新建完成后立即可用，助手读取仍校验选定的版本和内容摘要。
+
+
+## 助手思考内容检索
+
+`GET /assistant/turns/:conversationId/:turnId/thinking` 按需读取指定轮次的完整思考内容。思考内容在回复进行中实时显示末尾片段，终态事件与历史列表只保存位置和长度，全文按轮读取以避免历史接口每次都带上全文。读取响应总量上限为 512 KiB（按 UTF-8 字节计），超限时只返回可容纳的文本前缀并标记 `truncated: true`。
+
+宿主从 `vetra.host` 轮次记录解析官方 submission，再按该轮提交条目至下一轮提交条目之间的范围读取 Durable 存储；不从 `vetra.context` 上下文投影查找轮次。返回块 ID 与历史中的 `thinking.id` 一致。读取非当前会话不会切换活动会话或中断执行；Go 仍校验用户、业务范围、会话和轮次归属。未找到会话或轮次分别返回 HTTP 404 与 `session_not_found` / `turn_not_found`，不把读取失败包装成空内容。
+
+请求参数：
+- `conversationId`：会话标识，格式为 `canvasId@sessionId` 或 `creation:conversationId@sessionId`
+- 画布 ID 由业务画布传入，不能从 `durable:…` 会话 ID 推导。
+- Go 校验业务归属后使用 `ResolveAssistantScope` 返回的 `runtimeKey` 请求宿主；创作对话的运行时 ID 按用户和业务范围派生，不能把前端传入的业务对话 ID 直接用于查找会话存储。
+- `turnId`：轮次标识
+
+响应结构：
+```json
+{
+  "code": 0,
+  "data": {
+    "parts": [
+      {
+        "id": "entry:123:0:1",
+        "text": "完整的思考文本内容..."
+      }
+    ],
+    "truncated": false
+  }
+}
+```
+
+字段说明：
+- `parts`：思考内容数组，每个元素包含唯一 ID 和完整文本
+- `truncated`：布尔值，当思考内容超过 512 KiB 时为 true，此时只返回前面部分
+
+权限：`conversationId` 必须包含会话范围与 Durable session ID，服务端同时核对当前用户、范围、会话和 `turnId` 的轮次记录归属；任一不匹配均拒绝读取，不能仅凭有效会话 ID 读取其他轮次。
+
+错误响应：
+- `404 session_not_found`：会话不存在或无权访问
+- `404 turn_not_found`：指定的轮次不存在
+- `403`：权限不足

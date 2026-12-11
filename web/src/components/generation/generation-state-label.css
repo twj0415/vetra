@@ -1,0 +1,5 @@
+.generation-state-label { --generation-state-color: var(--muted-foreground); display: inline-flex; max-width: 100%; flex: none; align-items: center; gap: var(--space-1); overflow: hidden; color: var(--generation-state-color); font-size: var(--fs-caption); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.generation-state-label[data-tone="active"] { --generation-state-color: var(--status-loading); }
+.generation-state-label[data-tone="warning"] { --generation-state-color: var(--status-warning); }
+.generation-state-label[data-tone="danger"] { --generation-state-color: var(--status-error); }
+.generation-state-label > i { width: 6px; height: 6px; flex: none; border-radius: var(--r-full); background: currentColor; }

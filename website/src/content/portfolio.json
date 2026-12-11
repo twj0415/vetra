@@ -1,0 +1,9 @@
+{
+  "site": {
+    "title": "Vetra · 本地优先的通用 AI 创作平台",
+    "description": "从对话开始，在画布整理参考素材和生成结果，再把成果保存为可继续编辑的作品。",
+    "language": "zh-CN",
+    "themeColor": "#faf9f6",
+    "favicon": "/favicon.svg"
+  }
+}

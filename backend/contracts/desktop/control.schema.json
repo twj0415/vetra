@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vetra private desktop control v1",
+  "oneOf": [
+    { "$ref": "#/$defs/Hello" },
+    { "$ref": "#/$defs/HelloAck" },
+    { "$ref": "#/$defs/StartupProgress" },
+    { "$ref": "#/$defs/StartupFailed" },
+    { "$ref": "#/$defs/RuntimeReady" },
+    { "$ref": "#/$defs/DescribeRequest" },
+    { "$ref": "#/$defs/PrepareRequest" },
+    { "$ref": "#/$defs/ShutdownRequest" },
+    { "$ref": "#/$defs/ExportStartRequest" },
+    { "$ref": "#/$defs/ExportArtifactStartRequest" },
+    { "$ref": "#/$defs/ExportStatusRequest" },
+    { "$ref": "#/$defs/ExportBatchStartRequest" },
+    { "$ref": "#/$defs/ExportBatchStatusRequest" },
+    { "$ref": "#/$defs/ResolveRevealRequest" },
+    { "$ref": "#/$defs/StorageStartRequest" },
+    { "$ref": "#/$defs/StorageStatusRequest" },
+    { "$ref": "#/$defs/DescribeResponse" },
+    { "$ref": "#/$defs/PrepareResponse" },
+    { "$ref": "#/$defs/ShutdownResponse" },
+    { "$ref": "#/$defs/ExportStartResponse" },
+    { "$ref": "#/$defs/ExportArtifactStartResponse" },
+    { "$ref": "#/$defs/ExportStatusResponse" },
+    { "$ref": "#/$defs/ExportBatchStartResponse" },
+    { "$ref": "#/$defs/ExportBatchStatusResponse" },
+    { "$ref": "#/$defs/ResolveRevealReadyResponse" },
+    { "$ref": "#/$defs/ResolveRevealUnavailableResponse" },
+    { "$ref": "#/$defs/StorageStartResponse" },
+    { "$ref": "#/$defs/StorageStatusResponse" },
+    { "$ref": "#/$defs/FailureResponse" }
+  ],
+  "$defs": {
+    "StorageTarget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "action": { "const": "migrate" }, "target": { "type": "string", "minLength": 1, "maxLength": 32767 } },
+      "required": ["action", "target"]
+    },
+    "StorageQuery": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "action": { "enum": ["usage", "cleanup"] } }, "required": ["action"]
+    },
+    "StorageUsage": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "dataDir": { "type": "string", "minLength": 1, "maxLength": 32767 },
+        "usedBytes": { "type": "integer", "minimum": 0 }, "freeBytes": { "type": "integer", "minimum": 0 },
+        "previousDir": { "type": "string", "minLength": 1, "maxLength": 32767 },
+        "previousBytes": { "type": "integer", "minimum": 0 }
+      }, "required": ["dataDir", "usedBytes", "freeBytes"]
+    },
+    "StorageReceipt": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["running", "busy", "not_found", "finished"] }, "usage": { "$ref": "#/$defs/StorageUsage" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "ready": { "$ref": "#/$defs/ReadyPayload" }, "unavailable": { "const": true }
+      }, "required": ["state"],
+      "if": { "properties": { "state": { "const": "finished" } } },
+      "then": { "oneOf": [
+        { "properties": { "usage": true, "ready": false, "message": false, "unavailable": false }, "required": ["usage"] },
+        { "properties": { "ready": true, "usage": false, "unavailable": false }, "required": ["ready"] },
+        { "properties": { "message": true, "ready": false, "usage": false }, "required": ["message"] }
+      ] },
+      "else": { "maxProperties": 1 }
+    },
+    "StorageStartRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "storage.storageStart" }, "payload": { "oneOf": [{ "$ref": "#/$defs/StorageTarget" }, { "$ref": "#/$defs/StorageQuery" }] } }, "required": ["method", "payload"]
+    },
+    "StorageStatusRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "storage.storageStatus" }, "payload": { "$ref": "#/$defs/ExportLookup" } }, "required": ["method", "payload"]
+    },
+    "StorageStartResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "storage.storageStart" }, "payload": { "$ref": "#/$defs/StorageReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "StorageStatusResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "storage.storageStatus" }, "payload": { "$ref": "#/$defs/StorageReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "protocolVersion": { "type": "integer", "const": 1 },
+        "instanceId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "epoch": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      },
+      "required": ["protocolVersion", "instanceId", "epoch"]
+    },
+    "Build": {
+      "type": "object",
+      "properties": {
+        "appVersion": { "$ref": "#/$defs/BuildLabel" },
+        "buildId": { "$ref": "#/$defs/BuildLabel" }
+      },
+      "required": ["appVersion", "buildId"]
+    },
+    "BuildLabel": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]{0,95}$" },
+    "Sequence": { "type": "string", "pattern": "^[1-9][0-9]{0,17}$" },
+    "Token": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "PreparationID": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+    "Empty": { "type": "object", "additionalProperties": false },
+    "HelloPayload": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "mode": { "type": "string", "const": "desktop" } },
+      "required": ["mode"]
+    },
+    "ProgressPayload": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "stage": { "type": "string", "enum": ["workspace", "runtime", "recovery"] } },
+      "required": ["stage"]
+    },
+    "StartupFailure": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "reason": { "type": "string", "enum": ["workspace_unavailable", "runtime_start_failed", "runtime_not_ready"] } },
+      "required": ["reason"]
+    },
+    "ReadyPayload": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "baseURL": { "type": "string", "pattern": "^http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}/api$" },
+        "pid": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assistant": { "type": "string", "enum": ["ready", "unavailable"] },
+        "launchToken": { "$ref": "#/$defs/Token" },
+        "uiBootstrapToken": { "$ref": "#/$defs/Token" }
+      },
+      "required": ["baseURL", "pid", "workspaceId", "assistant", "launchToken", "uiBootstrapToken"]
+    },
+    "RuntimeDescription": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "state": { "type": "string", "enum": ["ready", "draining"] },
+        "activeTasks": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+      },
+      "required": ["state", "activeTasks"]
+    },
+    "Preparation": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "preparationId": { "$ref": "#/$defs/PreparationID" } },
+      "required": ["preparationId"]
+    },
+    "Prepared": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "preparationId": { "$ref": "#/$defs/PreparationID" },
+        "activeTasks": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+      },
+      "required": ["preparationId", "activeTasks"]
+    },
+    "ControlError": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "reason": { "type": "string", "enum": ["shutdown_not_prepared", "shutdown_failed"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "retryable": { "type": "boolean" },
+        "outcome": { "type": "string", "enum": ["not_started", "unknown"] }
+      },
+      "required": ["reason", "message", "retryable", "outcome"]
+    },
+    "Hello": {
+      "unevaluatedProperties": false,
+      "allOf": [{ "$ref": "#/$defs/Session" }, { "$ref": "#/$defs/Build" }],
+      "properties": { "kind": { "const": "hello" }, "payload": { "$ref": "#/$defs/HelloPayload" } },
+      "required": ["kind", "payload"]
+    },
+    "HelloAck": {
+      "unevaluatedProperties": false,
+      "allOf": [{ "$ref": "#/$defs/Session" }, { "$ref": "#/$defs/Build" }],
+      "properties": { "kind": { "const": "helloAck" } },
+      "required": ["kind"]
+    },
+    "Event": {
+      "allOf": [{ "$ref": "#/$defs/Session" }],
+      "properties": { "kind": { "const": "event" }, "sequence": { "$ref": "#/$defs/Sequence" } },
+      "required": ["kind", "sequence"]
+    },
+    "StartupProgress": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Event" }],
+      "properties": { "event": { "const": "startupProgress" }, "payload": { "$ref": "#/$defs/ProgressPayload" } },
+      "required": ["event", "payload"]
+    },
+    "StartupFailed": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Event" }],
+      "properties": { "event": { "const": "startupFailed" }, "payload": { "$ref": "#/$defs/StartupFailure" } },
+      "required": ["event", "payload"]
+    },
+    "RuntimeReady": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Event" }, { "$ref": "#/$defs/Build" }],
+      "properties": { "event": { "const": "runtimeReady" }, "payload": { "$ref": "#/$defs/ReadyPayload" } },
+      "required": ["event", "payload"]
+    },
+    "Request": {
+      "allOf": [{ "$ref": "#/$defs/Session" }],
+      "properties": { "kind": { "const": "request" }, "requestId": { "$ref": "#/$defs/Sequence" }, "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000 } },
+      "required": ["kind", "requestId", "timeoutMs"]
+    },
+    "DescribeRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "runtime.describe" }, "payload": { "$ref": "#/$defs/Empty" } }, "required": ["method", "payload"]
+    },
+    "PrepareRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "runtime.prepareShutdown" }, "payload": { "$ref": "#/$defs/Empty" } }, "required": ["method", "payload"]
+    },
+    "ShutdownRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "runtime.shutdown" }, "payload": { "$ref": "#/$defs/Preparation" } }, "required": ["method", "payload"]
+    },
+    "ExportTarget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 }, "destination": { "type": "string", "minLength": 1, "maxLength": 32767 }, "overwriteIdentity": { "type": "string", "pattern": "^[0-9a-f]{72}$" } },
+      "required": ["resourceId", "destination"]
+    },
+    "ExportLookup": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "operationId": { "$ref": "#/$defs/Sequence" } }, "required": ["operationId"]
+    },
+    "ExportReceipt": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["running", "saved", "busy", "not_started", "not_found", "resource_unavailable", "destination_invalid", "destination_exists", "write_failed", "disk_full", "permission_denied", "cancelled"] }
+      }, "required": ["state"]
+    },
+    "ExportStartRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.exportStart" }, "payload": { "$ref": "#/$defs/ExportTarget" } }, "required": ["method", "payload"]
+    },
+    "ExportArtifactTarget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "artifactId": { "type": "string", "pattern": "^[0-9a-f]{32}$" }, "destination": { "type": "string", "minLength": 1, "maxLength": 32767 }, "overwriteIdentity": { "type": "string", "pattern": "^[0-9a-f]{72}$" } },
+      "required": ["artifactId", "destination"]
+    },
+    "ExportArtifactStartRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.exportArtifactStart" }, "payload": { "$ref": "#/$defs/ExportArtifactTarget" } }, "required": ["method", "payload"]
+    },
+    "ExportStatusRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.exportStatus" }, "payload": { "$ref": "#/$defs/ExportLookup" } }, "required": ["method", "payload"]
+    },
+    "ExportItem": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 }, "fileName": { "type": "string", "minLength": 1, "maxLength": 240 } },
+      "required": ["resourceId", "fileName"]
+    },
+    "ExportBatchTarget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "directory": { "type": "string", "minLength": 1, "maxLength": 32767 }, "items": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/ExportItem" } } },
+      "required": ["directory", "items"]
+    },
+    "ExportBatchReceipt": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["running", "finished", "not_found"] },
+        "items": { "type": "array", "maxItems": 200, "items": { "enum": ["saved", "resource_unavailable", "destination_invalid", "destination_exists", "write_failed", "disk_full", "permission_denied", "cancelled"] } }
+      }, "required": ["state", "items"]
+    },
+    "ExportBatchStartRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.exportBatchStart" }, "payload": { "$ref": "#/$defs/ExportBatchTarget" } }, "required": ["method", "payload"]
+    },
+    "ExportBatchStatusRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.exportBatchStatus" }, "payload": { "$ref": "#/$defs/ExportLookup" } }, "required": ["method", "payload"]
+    },
+    "Response": {
+      "allOf": [{ "$ref": "#/$defs/Session" }],
+      "properties": { "kind": { "const": "response" }, "requestId": { "$ref": "#/$defs/Sequence" } },
+      "required": ["kind", "requestId"]
+    },
+    "DescribeResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "runtime.describe" }, "payload": { "$ref": "#/$defs/RuntimeDescription" } }, "required": ["ok", "method", "payload"]
+    },
+    "PrepareResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "runtime.prepareShutdown" }, "payload": { "$ref": "#/$defs/Prepared" } }, "required": ["ok", "method", "payload"]
+    },
+    "ShutdownResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "runtime.shutdown" }, "payload": { "$ref": "#/$defs/Empty" } }, "required": ["ok", "method", "payload"]
+    },
+    "ExportStartResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.exportStart" }, "payload": { "$ref": "#/$defs/ExportReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "ExportArtifactStartResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.exportArtifactStart" }, "payload": { "$ref": "#/$defs/ExportReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "ExportStatusResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.exportStatus" }, "payload": { "$ref": "#/$defs/ExportReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "ExportBatchStartResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.exportBatchStart" }, "payload": { "$ref": "#/$defs/ExportReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "ExportBatchStatusResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.exportBatchStatus" }, "payload": { "$ref": "#/$defs/ExportBatchReceipt" } }, "required": ["ok", "method", "payload"]
+    },
+    "RevealTarget": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 } },
+      "required": ["resourceId"]
+    },
+    "RevealReady": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "state": { "const": "ready" },
+        "path": { "type": "string", "minLength": 1, "maxLength": 32767 }
+      },
+      "required": ["state", "path"]
+    },
+    "RevealUnavailable": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "state": { "enum": ["resource_unavailable", "not_started"] } },
+      "required": ["state"]
+    },
+    "ResolveRevealRequest": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Request" }],
+      "properties": { "method": { "const": "media.resolveReveal" }, "payload": { "$ref": "#/$defs/RevealTarget" } }, "required": ["method", "payload"]
+    },
+    "ResolveRevealReadyResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.resolveReveal" }, "payload": { "$ref": "#/$defs/RevealReady" } }, "required": ["ok", "method", "payload"]
+    },
+    "ResolveRevealUnavailableResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": true }, "method": { "const": "media.resolveReveal" }, "payload": { "$ref": "#/$defs/RevealUnavailable" } }, "required": ["ok", "method", "payload"]
+    },
+    "FailureResponse": {
+      "unevaluatedProperties": false, "allOf": [{ "$ref": "#/$defs/Response" }],
+      "properties": { "ok": { "const": false }, "method": { "const": "runtime.shutdown" }, "error": { "$ref": "#/$defs/ControlError" } }, "required": ["ok", "method", "error"]
+    }
+  }
+}

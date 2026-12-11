@@ -1,0 +1,94 @@
+# Windows 桌面构建与发布
+
+正式构建面向 Windows x64。安装和自动更新使用同一个安装包。发布按构建、签名、验证、暂存和激活分步执行，更新通道持有独立公钥。
+
+## 构建与安装验收
+
+维护者构建和验收 Windows x64 安装包时，需要 PowerShell 7、Rust MSVC、Go、Bun、UCRT64 GCC、NSIS 和钉选的 Node 运行时。安装器通过随包程序的 `--check-webview-runtime` 入口调用 WebView2 加载器，在写入程序与安装登记之前确认运行库可用。若机器缺少可加载的 WebView2，先安装 Microsoft Edge WebView2 Runtime，再重试 Vetra 安装；残留注册信息不会单独作为通过依据。
+
+每次发行构建前，在具备 Node.js 和 `zip` 的 Git Bash 里运行 `bash plugin-packages/build-packages.sh`，生成安装包需要的协议插件。发行脚本把生成包的文件名与官方插件目录中的 manifest 逐一比对。有缺包或残留的旧包时会退出，并列出对应文件名。
+
+```powershell
+& .\scripts\assert-windows-dwarf5-cgo.ps1
+.\scripts\build-vetra-tauri-windows.ps1 -NodeRuntime .local/cache/node-runtime/node-v24.15.0-win-x64 -MakeNsis <makensis路径>
+.\scripts\test-vetra-tauri-installer.ps1 -ReleaseDirectory <候选目录> -MakeNsis <makensis路径>
+```
+
+构建脚本返回 `desktop/src-tauri/target/releases/<版本>-<构建标识>/` 下的候选目录，内含完整安装包、`payload/vetra-components.json` 和 `payload/vetra-dependencies.json`。依赖清单记录 Windows Rust 运行依赖、两个 Go 程序的实际构建依赖、助手锁文件及随包 Node 和媒体工具版本。上游 Node 运行时目录需包含 `LICENSE`。构建提交只表示当前 HEAD。正式候选从提交后的源码构建。同一源码目录的构建顺序执行。
+
+### 桌面夹具与随包运行时验证
+
+准备前端冻结依赖、Rust MSVC、Go 及支持 CGO 的 GCC，并在 `web/` 执行 `bun install --frozen-lockfile`。夹具离线构建 Rust 代码。首次使用时，先在 `desktop/src-tauri/` 执行 `cargo fetch --locked` 准备依赖缓存。回到仓库根目录，在 PowerShell 7 中运行以下命令。
+
+```powershell
+.\desktop\build-workspace-fixture.ps1
+node web/scripts/tauri-workspace-smoke.mjs
+```
+
+夹具先构建实际 React 界面，再构建启用隔离入口的 Tauri 主程序。冒烟脚本编译并启动 Go 后端，使用实际 WebView2 核对会话、资源和恢复路径。需要媒体编辑夹具时使用 `-MediaAcceptance`，对应专项目录和参数以脚本为准。
+
+验证随包助手、插件、CLI 与媒体运行时，将 `VETRA_TEST_DESKTOP_PAYLOAD` 指向已构建候选的 `payload`，再运行以下命令。
+
+```cmd
+node web/scripts/tauri-workspace-smoke.mjs --verify-packaged-runtime
+```
+
+### 源码与第三方许可
+
+发布前，从实际安装器确认根目录的 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`，以及 `third-party-licenses/` 和 `media-runtime/` 中的许可文件。公开源码保留相同提交的锁文件、上游署名和构建说明。官网部署时保留构建产物中的许可和图片来源文件。[第三方许可说明](../THIRD_PARTY_NOTICES.md)
+
+Windows 本机 FFmpeg 与前端 `@ffmpeg/core` 的 WASM 构建分别核对。每套发布字节都需要可取得的对应源码，范围含适用的构建脚本、修改和链接库。将经核验的源码获取方式与二进制发布在同一发行页。`media-runtime/manifest.json` 里的 FFmpeg 提交号用于追踪版本，核验时还要对照实际编译配置和所含组件。
+
+Tauri 更新清单为 `desktop-update-tauri.json`。构建前将 `VETRA_TAURI_UPDATE_FEED` 和 `VETRA_TAURI_UPDATE_PUBLIC_KEY` 成对设置为独立的 HTTPS 更新地址和新通道公钥。公钥输入是 Tauri CLI 生成的 `.pub` 文件文本。构建记录这两项配置。生成签名时传入对应私钥文件，脚本核对同源 URL，并用与桌面端相同的 Rust 验签逻辑检查完整安装包、签名中的文件名和公钥。按发行方策略启用 Windows 代码签名时，先完成 Authenticode，再加 `-RequireAuthenticode` 生成更新签名。
+
+```powershell
+.\scripts\prepare-vetra-tauri-update.ps1 -ReleaseDirectory <候选目录> -PublicBase <Tauri发行HTTPS基址> -SigningKeyPath <Tauri私钥文件>
+```
+
+`-AcceptanceOnly` 生成 `desktop-update-tauri.acceptance.json`，用于使用隔离密钥验证。为未配置更新的本地候选生成验签夹具时，另传 `-AcceptancePublicKeyPath <验收公钥文件>`。正式验收在一次性 Windows 环境使用相同签名候选，验证全新安装、真实历史安装包覆盖、旧工作区继承、设置页更新以及重启后的启动确认。验证下载断线、有数据未保存、签名拒绝、进程排空失败和安装中断。核对日志、组件摘要、更新回执和修复安装结果。正式发布依据同一候选的验收结果。
+
+静默更新安装完成后，如果 Windows 未能重新启动应用，安装器返回 `4` 并写入 `relaunch` 日志。安装登记已完成，用户可从已安装的快捷方式重新启动。启动探针通过后才会生成更新确认记录。用安装器测试的 `-RelaunchOnly` 模式可以单独复验自动启动和错误回执。
+
+安装器测试的 `-WebViewPreflightOnly` 模式使用独立注册表项验证缺失、空值和零版本时返回 `3`，并核对程序目录、安装登记和工作区。交互提示仍在未安装 WebView2 的 Windows 验收环境确认。
+
+### HTTPS 暂存与激活
+
+部署账号通过原有 `VETRA_SSH_HOST`、`VETRA_SSH_USER`、`VETRA_SSH_PORT`、`VETRA_SSH_KEY_FILE`、`VETRA_SSH_KNOWN_HOSTS_FILE` 和 `VETRA_RELEASE_DIR` 连接固定 SSH 服务器。服务端在发布根下预先配置可写的 `tauri-acceptance` 和 `tauri` 子目录及其对应的 HTTPS 路由。验收候选的构建地址为 `<验收 HTTPS 基址>/desktop-update-tauri.acceptance.json`，基址以 `/tauri-acceptance` 结尾；正式候选使用以 `/tauri` 结尾的基址及 `desktop-update-tauri.json`。发布时使用对应通道公钥设置 `VETRA_TAURI_UPDATE_PUBLIC_KEY`。
+
+| 发布根下的路径 | 内容及访问方式 |
+| --- | --- |
+| `tauri/desktop-update-tauri.json` | 正式通道的活动清单，通过正式 HTTPS 路由读取 |
+| `tauri-acceptance/desktop-update-tauri.acceptance.json` | 验收通道的活动清单，通过验收 HTTPS 路由读取 |
+| `<通道>/vX.Y.Z/` | 不可变版本文件，含该版本清单和签名的 Windows 安装包。HTTPS 下载路径与该层级一致 |
+| `<通道>/latest-backups/<version>-<sha256>.json` | 激活时归档的上一个活动清单 |
+| `<通道>/.incoming/<上传标识>`、`<通道>/.publish.lock` | SSH 暂存文件及发布锁，仅供发布进程使用 |
+
+`VETRA_RELEASE_DIR` 来自部署配置，须为服务端绝对路径。部署侧应将两个 HTTPS 通道映射到各自目录，将暂存区、锁文件及清单备份排除在公共路由之外。若有反代或 CDN，激活后用实际 HTTPS 地址核对活动清单字节与版本安装包摘要。
+
+在仓库根目录构建验签工具，再把签好的候选暂存到验收通道。`$release` 为构建脚本返回的目录，`$base` 为验收 HTTPS 基址。
+
+```powershell
+cargo build --manifest-path desktop/src-tauri/Cargo.toml --locked --release --no-default-features --features update-integrity --bin vetra-verify-update
+$verify = 'desktop/src-tauri/target/release/vetra-verify-update.exe'
+$feed = Join-Path $release 'desktop-update-tauri.acceptance.json'
+py -3 scripts/publish-desktop-ssh.py stage --channel tauri-acceptance --manifest $feed --verifier $verify --public-base $base
+py -3 scripts/publish-desktop-ssh.py activate --channel tauri-acceptance --manifest $feed --verifier $verify --public-base $base
+```
+
+`stage` 核对通道、构建公钥及完整安装包签名后上传不可变版本文件，并通过 HTTPS 比对大小、摘要和清单字节。`activate` 复核签名和远端版本文件，再比对旧清单摘要并原子替换活动清单。已发布的版本文件保留，相同版本的不同文件会被拒绝。验收通道可先投放较早的测试版本，再激活较新的候选，以已安装客户端完成设置页更新和重启验证。正式通道按同一流程独立暂存，激活遵循发布授权与阶段验收门禁。
+
+### GitHub 下载安装包
+
+安装包作为对应版本 Release 的 **Assets** 上传。候选目录里的 `vetra-vX.Y.Z-windows-amd64-tauri-setup.exe` 和同名 `.sha256` 校验文件是用户下载的附件。GitHub 会按版本标签生成源码归档。安装包留在本地候选目录或 GitHub Release 附件中。[仓库 Releases](https://github.com/twj0415/vt-canvas/releases)
+
+正式候选完成验收和暂存后，确认远程版本标签指向构建提交，且 `CHANGELOG.md` 包含该版本说明。使用已登录且有 Release 发布权限的 GitHub CLI，在仓库根目录运行：
+
+```powershell
+.\scripts\publish-vetra-github-release.ps1 -ReleaseDirectory $release
+```
+
+脚本使用同一正式候选，重新验证安装包签名、SHA-256 和版本提交，生成校验文件并上传两个附件。核对公开下载的摘要后，按上一节激活应用内更新。
+
+### 工作区归档恢复
+
+关闭桌面应用后，使用随包 CLI 的 `workspace-transfer restore` 准备已有的工作区归档，再运行 `Vetra.exe --restore-workspace-transfer` 导入。在隔离工作区中核对导入结果、资源和重启后的数据。

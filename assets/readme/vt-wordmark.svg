@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 200">
+  <title>vetra</title>
+  <rect width="840" height="200" rx="28" fill="#101010"/>
+  <g transform="translate(24 36)">
+    <path d="M12 34H32L54 86L78 28H98L65 104H43Z" fill="#FFFFFF"/>
+    <path d="M61 20H122L114 38H53Z" fill="#FFFFFF"/>
+  </g>
+  <text x="178" y="105" fill="#FFFFFF" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="48" font-weight="600" letter-spacing="2">vetra</text>
+  <text x="181" y="143" fill="#BDBDBD" font-family="sans-serif" font-size="16" letter-spacing="5">VETRA</text>
+</svg>

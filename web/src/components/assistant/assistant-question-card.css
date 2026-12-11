@@ -1,0 +1,55 @@
+/* 问题卡：创作页与画布助手共用。卡片材质与设置卡一致（--user-border 细边框、--user-surface 底、--user-radius-card 圆角），
+   选中态用中性灰底加高对比文字和对勾，主操作色用于底部的确认按钮。 */
+.creation-question { max-width: 640px; margin: var(--space-5) 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--user-border); border-radius: var(--user-radius-card); background: var(--user-surface); color: var(--user-ink); }
+.creation-question header { display: flex; align-items: flex-start; gap: var(--space-2-half); margin-bottom: var(--space-3); }
+.creation-question header > svg { flex-shrink: 0; margin-top: var(--space-half); color: var(--user-ink-muted); }
+.creation-question header > strong { flex: 1; min-width: 0; }
+.creation-question strong { font-size: var(--fs-body); font-weight: 600; line-height: 1.7; overflow-wrap: anywhere; }
+.creation-question-body { display: grid; gap: var(--space-2-half); min-width: 0; }
+.creation-question p { margin: 0; }
+
+/* 选项：默认是可换行的标签；带说明的选项改为整行列表。 */
+.creation-question-options { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.creation-question-options > button { display: inline-flex; align-items: center; gap: var(--space-1-half); min-width: 0; max-width: 100%; min-height: var(--user-control-height-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--user-border); border-radius: var(--user-radius-control); background: var(--user-input-bg); color: var(--user-ink); font: inherit; font-size: var(--fs-body); line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background var(--motion-dur-fast) ease, border-color var(--motion-dur-fast) ease, color var(--motion-dur-fast) ease; }
+.creation-question-options > button:hover:not(:disabled) { background: var(--user-surface-hover); }
+.creation-question-options > button[aria-checked="true"] { border-color: var(--user-border-strong); background: var(--user-selected-bg); color: var(--user-selected-foreground); font-weight: 500; }
+.creation-question-options > button:focus-visible { outline: 2px solid var(--user-focus-ring); outline-offset: 2px; }
+.creation-question-options > button:disabled { opacity: .6; cursor: default; }
+.creation-question-options > button > svg { flex-shrink: 0; }
+.creation-question-options.is-list { display: grid; }
+.creation-question-options.is-list > button { display: grid; grid-template-columns: minmax(0, 1fr) var(--user-icon-size); grid-template-areas: "label check" "desc check"; gap: var(--space-half) var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2-half) var(--space-3-half); }
+.creation-question-options.is-list > button > svg { grid-area: check; align-self: center; }
+.creation-question-options.is-list .creation-question-option-label { grid-area: label; }
+.creation-question-options.is-list small { grid-area: desc; }
+.creation-question-options small { color: var(--user-ink-muted); font-size: var(--fs-caption); font-weight: 400; line-height: 1.6; }
+.creation-question-input { font-size: var(--fs-body); }
+
+.creation-question-group { margin-block: var(--space-3); padding: var(--space-2-half) var(--space-3-half); }
+.creation-question-group header { justify-content: space-between; align-items: center; margin-bottom: var(--space-1); }
+.creation-question-group h3 { min-width: 0; margin: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.creation-question-navigation { display: flex; align-items: center; flex: none; gap: var(--space-1); }
+.creation-question-progress { color: var(--user-ink-muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.creation-question-group .creation-question-body { gap: var(--space-2); }
+.creation-question-group .creation-question-options.is-list { gap: var(--space-1-half); }
+.creation-question-group .creation-question-options.is-list > button { padding: var(--space-1-half) var(--space-3); }
+.creation-question-group .creation-question-submit-hint { margin-top: var(--space-2); }
+
+.creation-question footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
+.creation-question footer > .assistant-question-hint { flex: 1 1 200px; min-width: 0; }
+.creation-question-group footer { gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
+.creation-question-submit { flex-shrink: 0; }
+.creation-question .assistant-question-hint { color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 1.6; }
+.creation-question .assistant-question-error { color: var(--destructive); font-size: var(--fs-caption); }
+
+/* 已回答与已过期：只留文字记录。 */
+.creation-question-history { margin-block: var(--space-3); line-height: 1.8; }
+.creation-question-history-group { margin-block: var(--space-3); line-height: 1.8; }
+.creation-question-history-group > p:first-child { margin: 0 0 var(--space-1); }
+.creation-question-history-group ol { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-5); }
+.creation-question-history-group li > span { display: block; color: var(--user-ink-muted); }
+
+@media (pointer: coarse) {
+    .creation-question-options > button, .creation-question-submit.ant-btn, .creation-question-group .ant-btn { min-height: 44px; }
+    .creation-question-navigation .ant-btn { min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .creation-question-options > button { transition: none; } }

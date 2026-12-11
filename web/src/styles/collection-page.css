@@ -1,0 +1,554 @@
+/* ==========================================================================
+   集合型页面骨架：页头 + 工具栏（固定）→ 内容（滚动）→ 分页（固定）。
+   规格见 docs/ui-design-system.md §5。
+
+   页头与内容的几何只在这里定义。页面样式只写内容本身（卡片排版、媒体比例），
+   不再写 width / padding / 页头 font-size。新增页面请用 CollectionPage。
+
+   这里的 !important 只为压过 globals.css / workspace-product.css 中历史页面
+   用 !important 写死的宽度；等旧层清理后可移除。
+   ========================================================================== */
+
+/* 页面标题行几何：集合页和创作页共用，所有页面的标题落在同一条线上。
+   左侧 56px 给浮动的“收起/展开”侧栏按钮让位；上下内距让标题中心和这个按钮的中心对齐
+   （按钮 32px：桌面 top 12px，中心 28px；≤1023px top 8px，中心 24px）。 */
+:root {
+    --page-header-h: 56px;
+    --page-header-pad-top: var(--space-1-half);
+    --page-header-pad-bottom: var(--space-1-half);
+    --page-gutter-start: 56px;
+    --page-gutter-end: var(--space-5);
+    /* 内容区左边距：桌面与标题同一条基线。 */
+    --page-content-start: var(--page-gutter-start);
+}
+
+@media (max-width: 1023px) {
+    :root {
+        --page-header-pad-top: var(--space-half);
+        --page-header-pad-bottom: var(--space-2-half);
+    }
+}
+
+@media (max-width: 720px) {
+    :root {
+        --page-gutter-end: var(--space-3);
+        /* 窄屏只有标题行给左上角按钮让位，内容左右对称留白。 */
+        --page-content-start: var(--page-gutter-end);
+    }
+}
+
+/* 骨架结构不依赖工作区类名：任何容器里都能撑满高度并让内容内部滚动。 */
+.app-collection-page > div:first-child {
+    box-sizing: border-box;
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* 左侧 56px 给浮动的“收起/展开”按钮让位：桌面上页头标题和下方内容共用同一条左基线，
+   不再让页头额外内缩（旧规则会再加 64px，标题因此看起来偏右）。窄屏内容左边改用 --page-content-start。 */
+.app-user-workspace.app-product-workspace .app-collection-page > div:first-child {
+    box-sizing: border-box;
+    display: flex;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100%;
+    flex-direction: column;
+    margin: 0 !important;
+    padding: 0 var(--page-gutter-end) 0 var(--page-content-start) !important;
+    overflow: hidden;
+}
+
+/* 页头：无背景。内容左边距小于 56px 时（窄屏），只有标题行补足让位距离。 */
+.collection-page-header {
+    flex: 0 0 auto;
+}
+
+.app-user-workspace.app-product-workspace .app-collection-page .collection-page-header {
+    padding-inline-start: calc(var(--page-gutter-start) - var(--page-content-start));
+}
+
+/* 标题行只有标题和计数，任何宽度下都横排并垂直居中（PageHeader 默认在 <640px 改成竖排）。 */
+.app-user-workspace.app-product-workspace .app-collection-page .app-page-header {
+    position: static;
+    min-height: var(--page-header-h);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--page-header-pad-top) 0 var(--page-header-pad-bottom) !important;
+    border: 0;
+    background: transparent;
+}
+
+/* 工作区里的选择器要压过 workspace-product.css 在 ≤620px 时给 .app-page-header h1 设的 19px。 */
+.app-collection-page .app-page-header-title,
+.app-user-workspace.app-product-workspace .app-collection-page .app-page-header-title {
+    font-size: var(--fs-heading) !important;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 22px;
+}
+
+/* 页头计数徽标 */
+.collection-count {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--user-ink) 6%, transparent);
+    padding: 2px 8px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* 操作行：左边搜索/筛选，右边页面动作，同一行。
+   控件高度只有一个来源：--user-control-height（38px）。
+   antd controlHeight 是 36、页面里又各自写过 32/34，都在这里被覆盖掉。 */
+.collection-page-toolbar {
+    --collection-control-h: var(--user-control-height, 38px);
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+
+/* 右侧动作区：先放视图按钮（重置、排序、分组），再放页面动作。换行时整组靠右。 */
+.collection-page-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+
+.collection-page-view-actions,
+.collection-page-primary-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+/* 按钮、图标按钮、下拉、搜索、chips 全部按同一把尺子 */
+.app-collection-page .collection-page-toolbar :is(.ant-btn, .collection-icon-button) {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    height: var(--collection-control-h) !important;
+    padding-block: 0;
+    border-radius: var(--user-radius-control);
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.app-collection-page .collection-page-toolbar .ant-select,
+.app-collection-page .collection-page-toolbar .ant-select .ant-select-selector {
+    box-sizing: border-box;
+    height: var(--collection-control-h) !important;
+    vertical-align: middle;
+}
+
+.app-collection-page .collection-page-toolbar .ant-select .ant-select-selection-item,
+.app-collection-page .collection-page-toolbar .ant-select .ant-select-selection-placeholder {
+    line-height: calc(var(--collection-control-h) - 2px) !important;
+}
+
+.app-collection-page .collection-toolbar {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+/* 图标按钮：统一 34px 方形，提示走 Tooltip。 */
+.collection-icon-button {
+    display: inline-grid;
+    box-sizing: border-box;
+    width: var(--collection-control-h, 38px);
+    height: var(--collection-control-h, 38px);
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-control);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    vertical-align: middle;
+    cursor: pointer;
+    transition: background var(--product-state) var(--product-ease), border-color var(--product-state) var(--product-ease), color var(--product-state) var(--product-ease);
+}
+
+.collection-icon-button:hover {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.collection-icon-button.is-active {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+.collection-icon-button:focus-visible {
+    outline: 2px solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+.app-collection-page .collection-toolbar-controls,
+.app-collection-page .collection-toolbar-actions {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.collection-toolbar-divider {
+    width: 1px;
+    height: 18px;
+    flex: 0 0 1px;
+    background: var(--user-border);
+}
+
+/* 工具栏内唯一搜索控件 */
+.app-collection-page .collection-search.ant-input-affix-wrapper {
+    box-sizing: border-box;
+    display: inline-flex;
+    width: 260px;
+    max-width: 100%;
+    height: var(--collection-control-h, 38px);
+    align-items: center;
+    border-radius: var(--user-radius-control);
+    vertical-align: middle;
+}
+
+.app-collection-page .collection-search.ant-input-affix-wrapper > .ant-input {
+    background: transparent;
+}
+
+/* 分类/状态 chips */
+.collection-chips {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.collection-chips > button {
+    display: inline-flex;
+    box-sizing: border-box;
+    height: var(--collection-control-h, 38px);
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1-half);
+    border: 1px solid transparent;
+    border-radius: var(--user-radius-control);
+    padding: 4px 10px;
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-family: inherit;
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--product-state) var(--product-ease), border-color var(--product-state) var(--product-ease), color var(--product-state) var(--product-ease);
+}
+
+.collection-chips > button:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.collection-chips > button:is([aria-pressed="true"], [aria-selected="true"]) {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+.collection-chip-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+}
+
+.collection-chip-icon svg {
+    width: var(--user-icon-size);
+    height: var(--user-icon-size);
+}
+
+/* 次要筛选（CollectionFilterButton）：有生效筛选时按钮换成选中底色；弹层内竖排“标签 + 控件”。 */
+.app-collection-page .collection-page-toolbar .collection-filter-button.is-active {
+    background: var(--user-selected-bg);
+    color: var(--user-selected-foreground);
+}
+
+.collection-filter-panel {
+    display: grid;
+    width: min(280px, calc(100vw - 48px));
+    gap: var(--space-3);
+}
+
+.collection-filter-field {
+    display: grid;
+    gap: var(--space-1-half);
+}
+
+.collection-filter-field-label {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.collection-filter-field .ant-select {
+    width: 100%;
+}
+
+.collection-filter-panel-footer {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.collection-chips > button:focus-visible {
+    outline: 2px solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+.collection-chip-count {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+}
+
+.collection-chips > button[aria-pressed="true"] .collection-chip-count {
+    color: var(--user-ink-muted);
+}
+
+/* 内容区：唯一滚动容器。占满剩余高度，内容多时自己滚，不影响页头与分页。 */
+.collection-page-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--space-6);
+    scrollbar-gutter: stable;
+}
+
+.collection-page-body > :first-child {
+    margin-top: 0;
+}
+
+/* 带竖排筛选栏（CollectionAside）的集合页：筛选栏固定宽度，筛选栏和内容各自滚动。 */
+.collection-page-body.has-aside {
+    display: grid;
+    grid-template-columns: var(--collection-aside-width, 164px) minmax(0, 1fr);
+    gap: var(--space-5);
+    overflow: hidden;
+    padding-bottom: 0;
+    scrollbar-gutter: auto;
+}
+
+.collection-page-aside,
+.collection-page-main {
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.collection-page-aside {
+    padding-right: var(--space-1);
+}
+
+.collection-page-main {
+    padding-bottom: var(--space-6);
+    scrollbar-gutter: stable;
+}
+
+/* 让空态在列表剩余空间内居中，空间不足时仍由内容区滚动。 */
+:is(.collection-page-body:not(.has-aside), .collection-page-main):has(
+    > .workspace-state:where(:not(.workspace-state-status)),
+    > div > .workspace-state:where(:not(.workspace-state-status)),
+    > .assets-collection-content > section > .workspace-state:where(:not(.workspace-state-status))
+),
+:where(.collection-page-body, .collection-page-main) > div:has(> .workspace-state:where(:not(.workspace-state-status))),
+.collection-page-main > .assets-collection-content:has(> section > .workspace-state:where(:not(.workspace-state-status))),
+.collection-page-main > .assets-collection-content > section:has(> .workspace-state:where(:not(.workspace-state-status))) {
+    display: flex;
+    flex-direction: column;
+}
+
+:where(.collection-page-body, .collection-page-main) > :is(.workspace-state:where(:not(.workspace-state-status)), div:has(> .workspace-state:where(:not(.workspace-state-status)))),
+:where(.collection-page-body, .collection-page-main) > div > .workspace-state:where(:not(.workspace-state-status)),
+.collection-page-main > .assets-collection-content:has(> section > .workspace-state:where(:not(.workspace-state-status))),
+.collection-page-main > .assets-collection-content > section:has(> .workspace-state:where(:not(.workspace-state-status))),
+.collection-page-main > .assets-collection-content > section > .workspace-state:where(:not(.workspace-state-status)) {
+    flex: 1 0 auto;
+}
+
+:is(.collection-page-body:not(.has-aside), .collection-page-main):has(
+    > .workspace-state:where(:not(.workspace-state-status)),
+    > div > .workspace-state:where(:not(.workspace-state-status)),
+    > .assets-collection-content > section > .workspace-state:where(:not(.workspace-state-status))
+) {
+    scrollbar-gutter: stable both-edges;
+}
+
+/* 窄屏时筛选栏放到内容上方，整体一起滚动。 */
+@media (max-width: 720px) {
+    .collection-page-body.has-aside {
+        display: block;
+        overflow-y: auto;
+        padding-bottom: var(--space-6);
+    }
+
+    .collection-page-aside,
+    .collection-page-main {
+        overflow: visible;
+        padding-bottom: 0;
+    }
+
+    .collection-page-aside {
+        margin-bottom: var(--space-4);
+        padding-right: 0;
+    }
+
+    .collection-page-body.has-aside:has(> .collection-page-main .workspace-state:where(:not(.workspace-state-status))) {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        scrollbar-gutter: stable both-edges;
+    }
+
+    .collection-page-body.has-aside:has(> .collection-page-main .workspace-state:where(:not(.workspace-state-status))) > .collection-page-aside {
+        flex: none;
+    }
+
+    .collection-page-body.has-aside:has(> .collection-page-main .workspace-state:where(:not(.workspace-state-status))) > .collection-page-main {
+        flex: 1 0 auto;
+    }
+}
+
+/* 工具栏已经给了下间距，网格不再叠加自身的 mt-4。 */
+.app-collection-page :is(.vetra-skills-grid, .library-grid) {
+    margin-top: 0;
+}
+
+/* 作品库卡片：上半封面、下半信息。 */
+.app-user-workspace.app-product-workspace .app-collection-page .canvas-collection-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-5) var(--space-4);
+}
+
+.app-user-workspace.app-product-workspace .app-collection-page .workspace-entry-card {
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--user-radius-card);
+    background: var(--user-surface);
+    padding: var(--space-2);
+    transition: border-color var(--product-state) var(--product-ease);
+}
+
+.app-user-workspace.app-product-workspace .app-collection-page .workspace-entry-card:hover {
+    border-color: var(--user-border-strong);
+}
+
+.app-user-workspace.app-product-workspace .app-collection-page .canvas-create-project-card {
+    aspect-ratio: 3 / 2;
+}
+
+.app-user-workspace.app-product-workspace .app-collection-page .canvas-create-project-card {
+    border-radius: var(--user-radius-card);
+    border-color: var(--user-border);
+}
+
+/* 分页贴底 */
+.collection-page-footer {
+    flex: 0 0 auto;
+    padding-top: var(--space-2);
+}
+
+.collection-page-footer .app-pagination-bar {
+    margin-top: 0;
+    padding-inline: 0;
+}
+
+/* 资产库：批量操作条吸附在内容区顶部。筛选栏的位置和滚动由 CollectionAside 负责。 */
+
+.app-user-workspace.app-product-workspace .app-collection-page .assets-batch-bar {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    margin-bottom: var(--space-4);
+}
+
+/* 批量操作里“移动到分类”是主操作。 */
+.app-user-workspace.app-product-workspace .app-collection-page .assets-batch-actions .ant-btn.is-primary-move {
+    border: 1px solid var(--user-border-strong);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+@media (max-width: 720px) {
+    /* 选择器要和上面的 260px 规则同级，否则窄屏仍是固定宽度。 */
+    .app-collection-page .collection-search.ant-input-affix-wrapper {
+        width: 100%;
+    }
+
+    .collection-page-toolbar .collection-toolbar-controls {
+        flex-basis: 100%;
+    }
+
+    /* 窄屏下各组 chips 各占一行，分隔线会单独落成一行，直接隐藏。 */
+    .collection-toolbar-divider {
+        display: none;
+    }
+
+    /* 筛选和搜索各占整行；视图按钮和页面动作共用最后一行，视图按钮靠左、页面动作靠右。 */
+    .collection-page-actions {
+        flex: 1 1 100%;
+    }
+
+    .collection-page-primary-actions {
+        margin-left: auto;
+    }
+
+    .collection-chips {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .collection-chips::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .collection-chips > button,
+    .collection-icon-button {
+        transition: none;
+    }
+}

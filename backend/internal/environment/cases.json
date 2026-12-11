@@ -1,0 +1,61 @@
+{
+  "repository": "https://github.com/twj0415/vt-canvas",
+  "revision": "98e90808a615384ccbb794637f2b84ea6f00f4bb",
+  "cases": [
+    {
+      "id": "ENV-0001",
+      "title": "工作区启动需要安全随机数、结构化复制与可用的 IndexedDB",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0006",
+      "title": "临时目录或组件下载目录缺失、不可用",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0007",
+      "title": "桌面服务无法打开为当前工作区选定的目录",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0009",
+      "title": "工作区写入或同步失败，或可用空间不足",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0010",
+      "title": "组件下载需要可解析的系统代理或环境变量配置",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0014",
+      "title": "浏览器视频解码能力与桌面转码工具的可用性",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0015",
+      "title": "安装后的工作区能否找到视频处理工具",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0016",
+      "title": "已安装版本的视频处理组件需要通过安装包恢复",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0022",
+      "title": "大文件下载与生成结果保存需要预留磁盘空间",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0029",
+      "title": "浏览器声明支持的编码仍需用实际视频验证",
+      "status": "confirmed"
+    },
+    {
+      "id": "ENV-0051",
+      "title": "图形接口可用性与实际预览加速状态",
+      "status": "confirmed"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+/* 生成失败详情的内容区；外壳、顶栏和底栏由 AppDialog 提供，内容区是唯一滚动容器。 */
+.generation-failure-dialog {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.generation-failure-dialog-heading {
+    margin: 0 0 var(--space-2);
+    color: var(--user-ink);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+/* 各组共用一张面板内卡片，组间只用 hairline 分隔。 */
+.generation-failure-dialog-groups {
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--modal-surface-raised);
+}
+
+.generation-failure-dialog-group {
+    padding: var(--space-3) var(--space-4);
+}
+
+.generation-failure-dialog-group + .generation-failure-dialog-group {
+    border-top: var(--stroke-1) solid var(--modal-hairline);
+}
+
+.generation-failure-dialog-logs {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.generation-failure-dialog-logs li {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto max-content minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.generation-failure-dialog-logs time,
+.generation-failure-dialog-log-level { color: var(--user-ink-muted); white-space: nowrap; }
+.generation-failure-dialog-logs strong { color: var(--user-ink); font-weight: 500; }
+.generation-failure-dialog-logs li > span:last-child { min-width: 0; color: var(--user-ink); overflow-wrap: anywhere; }
+.generation-failure-dialog-log-empty { margin: 0; color: var(--user-ink-muted); font-size: var(--fs-caption); }
+
+.generation-failure-dialog-group-title {
+    margin: 0 0 var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-label);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.generation-failure-dialog-facts {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+.generation-failure-dialog-facts > div {
+    display: grid;
+    grid-template-columns: 7em minmax(0, 1fr);
+    column-gap: var(--space-3);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+}
+
+.generation-failure-dialog-facts dt {
+    color: var(--user-ink-muted);
+    font-weight: 400;
+}
+
+.generation-failure-dialog-facts dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--user-ink);
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+@media (max-width: 520px) {
+    .generation-failure-dialog-logs li { grid-template-columns: minmax(0, 1fr) auto; }
+    .generation-failure-dialog-logs time { grid-column: 1 / -1; }
+    .generation-failure-dialog-logs strong { grid-column: 2; }
+    .generation-failure-dialog-logs li > span:last-child { grid-column: 1 / -1; }
+}
+
+/* 上游原话：照原样展示，标签与正文同一行，长文本自然换行。 */
+.generation-failure-dialog-provider {
+    margin: 0 0 var(--space-1);
+    overflow-wrap: anywhere;
+}
+
+.generation-failure-dialog-provider > span {
+    margin-right: var(--space-2);
+    font-weight: 600;
+}

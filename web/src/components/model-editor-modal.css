@@ -1,0 +1,182 @@
+/* AppDialog 外壳：容器只负责高度，三段结构由 .app-dialog 提供。 */
+.model-editor-modal .ant-modal-container {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.model-editor-modal .app-dialog-shell {
+    max-height: min(520px, calc(100dvh - var(--space-12)));
+}
+/* 面板内部自己滚动，所以内容区不能是滚动容器，否则会出现双层滚动条。 */
+.model-editor-modal .app-dialog-body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+}
+.model-editor-modal .app-dialog-body > .ant-form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+.model-editor-modal .ant-tabs {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    max-height: 520px;
+}
+.model-editor-modal .ant-tabs-nav {
+    flex-shrink: 0;
+    margin: 0;
+    padding-inline: 24px;
+}
+.model-editor-modal .ant-tabs-body-holder {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+.model-editor-modal .app-dialog-body > .model-editor-panel {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+.model-editor-panel {
+    display: grid;
+    gap: 16px;
+    padding: 20px 24px;
+    min-width: 0;
+}
+.model-editor-panel .ant-form-item {
+    margin-bottom: 0;
+}
+.model-editor-modal.is-protocol-tab .ant-modal-container {
+    height: min(660px, calc(100dvh - var(--space-12)));
+}
+.model-editor-modal.is-protocol-tab .ant-tabs-body-holder {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+}
+.model-editor-modal.is-protocol-tab .ant-tabs-body,
+.model-editor-modal.is-protocol-tab .ant-tabs-content-active,
+.model-editor-modal.is-protocol-tab .ant-tabs-tabpane-active,
+.model-editor-protocol-panel,
+.channel-model-protocol-layout,
+.channel-model-protocol-field,
+.model-editor-protocol-panel .choice-browser {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+}
+.channel-model-protocol-layout { gap: var(--space-4); }
+.channel-model-capability-field {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-4);
+}
+.channel-model-capability-field > .ant-segmented { flex: 1; min-width: 0; }
+.channel-model-protocol-field { gap: var(--space-2); }
+.model-editor-protocol-panel .choice-browser > .ant-input-affix-wrapper { flex-shrink: 0; }
+.model-editor-protocol-panel .choice-browser-panels {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.model-editor-protocol-panel .choice-browser-list {
+    height: auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.model-editor-protocol-panel .choice-browser-detail {
+    max-height: none;
+    overflow: hidden;
+    border-top: 0;
+    border-left: 1px solid var(--workspace-border);
+}
+.model-editor-protocol-panel .choice-browser-option {
+    grid-template-columns: minmax(0, 1fr) 16px;
+}
+.model-editor-protocol-panel .choice-browser-vendor { display: none; }
+@media (max-width: 600px) {
+    .model-editor-protocol-panel .choice-browser-panels {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .model-editor-protocol-panel .choice-browser-detail { padding: var(--space-2); }
+    .model-editor-protocol-panel .choice-browser-detail dl > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+    .channel-model-capability-field { gap: var(--space-2); }
+}
+@media (max-height: 600px) {
+    .app-overlay .model-editor-modal.is-protocol-tab .ant-modal-container {
+        height: calc(100dvh - var(--space-6));
+        max-height: calc(100dvh - var(--space-6));
+    }
+    .app-overlay .model-editor-modal.is-protocol-tab .ant-modal-header,
+    .app-overlay .model-editor-modal.is-protocol-tab .ant-modal-footer { padding: var(--space-2) var(--space-4); }
+    .model-editor-modal.is-protocol-tab .ant-tabs-tab { padding-block: var(--space-2); }
+    .model-editor-modal.is-protocol-tab .app-dialog-subtitle,
+    .model-editor-modal.is-protocol-tab .model-editor-footer > span { display: none; }
+    .model-editor-protocol-panel { padding: var(--space-2) var(--space-4); }
+    .channel-model-protocol-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: var(--space-2) var(--space-4);
+    }
+    .channel-model-protocol-field,
+    .model-editor-protocol-panel .choice-browser { display: contents; }
+    .channel-model-protocol-field > div:first-child { display: none; }
+    .model-editor-protocol-panel .choice-browser-panels { grid-column: 1 / -1; }
+    .model-editor-protocol-panel .choice-browser-detail { padding: var(--space-2); }
+    .model-editor-protocol-panel .choice-browser-detail > span { display: none; }
+    .model-editor-protocol-panel .choice-browser-detail dl {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-1) var(--space-2);
+        margin-top: var(--space-1);
+    }
+    .model-editor-protocol-panel .choice-browser-detail dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+.model-editor-connection-fields > .ant-form-item {
+    grid-column: auto;
+    min-width: 0;
+}
+.model-editor-section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+.model-editor-section + .model-editor-section {
+    border-top: 1px solid var(--workspace-border);
+    padding-top: 16px;
+}
+.model-editor-section h2 {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+.model-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.model-editor-footer-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+@media (max-width: 600px) {
+    .model-editor-panel {
+        padding: 16px;
+    }
+}

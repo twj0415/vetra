@@ -1,0 +1,616 @@
+{
+  "character-breakdown/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "characters"
+    ],
+    "properties": {
+      "characters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "aliases",
+            "role",
+            "appearance",
+            "clothing",
+            "physique",
+            "personality",
+            "props",
+            "consistencyPrompt",
+            "multiViewPrompt",
+            "voiceLanguage",
+            "voiceAge",
+            "voiceTimbre"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "role": {
+              "type": "string"
+            },
+            "appearance": {
+              "type": "string"
+            },
+            "clothing": {
+              "type": "string"
+            },
+            "physique": {
+              "type": "string"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "props": {
+              "type": "string"
+            },
+            "consistencyPrompt": {
+              "type": "string"
+            },
+            "multiViewPrompt": {
+              "type": "string"
+            },
+            "voiceLanguage": {
+              "type": "string"
+            },
+            "voiceAge": {
+              "type": "string"
+            },
+            "voiceTimbre": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "chapter-assets/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "characters",
+      "scenes",
+      "props"
+    ],
+    "properties": {
+      "characters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "aliases",
+            "role",
+            "appearance",
+            "clothing",
+            "physique",
+            "personality",
+            "props",
+            "consistencyPrompt",
+            "multiViewPrompt",
+            "voiceLanguage",
+            "voiceAge",
+            "voiceTimbre"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "role": {
+              "type": "string"
+            },
+            "appearance": {
+              "type": "string"
+            },
+            "clothing": {
+              "type": "string"
+            },
+            "physique": {
+              "type": "string"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "props": {
+              "type": "string"
+            },
+            "consistencyPrompt": {
+              "type": "string"
+            },
+            "multiViewPrompt": {
+              "type": "string"
+            },
+            "voiceLanguage": {
+              "type": "string"
+            },
+            "voiceAge": {
+              "type": "string"
+            },
+            "voiceTimbre": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "scenes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/asset"
+        }
+      },
+      "props": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/asset"
+        }
+      }
+    },
+    "$defs": {
+      "asset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "description",
+          "prompt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "skill-draft/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "skillName",
+      "tag",
+      "description",
+      "instruction"
+    ],
+    "properties": {
+      "skillName": {
+        "type": "string"
+      },
+      "tag": {
+        "type": "string",
+        "enum": [
+          "drama",
+          "ecommerce",
+          "creative",
+          "social",
+          "others"
+        ]
+      },
+      "description": {
+        "type": "string"
+      },
+      "instruction": {
+        "type": "string"
+      }
+    }
+  },
+  "storyboard-plan/v3": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title",
+      "logline",
+      "styleGuide",
+      "characters",
+      "locations",
+      "shots"
+    ],
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "logline": {
+        "type": "string"
+      },
+      "styleGuide": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "characters": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "locations": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "shots": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "description",
+            "durationSeconds",
+            "dialogue",
+            "characterIds",
+            "narrativeIntent",
+            "viewerPOV",
+            "performanceBlocking",
+            "shotSize",
+            "emotion",
+            "lightingAndAtmosphere",
+            "audioEffects",
+            "visualPrompt",
+            "videoPrompt",
+            "camera",
+            "motion",
+            "timeBeats",
+            "mustHave",
+            "optionalDetails",
+            "continuityOut",
+            "negativePrompt",
+            "assetRefs"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "durationSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "dialogue": {
+              "type": "string"
+            },
+            "characterIds": {
+              "type": "array",
+              "description": "优先填写当前角色资产 ID；尚未确认资产的角色填写角色名称",
+              "items": {
+                "type": "string"
+              }
+            },
+            "narrativeIntent": {
+              "type": "string"
+            },
+            "viewerPOV": {
+              "type": "string"
+            },
+            "performanceBlocking": {
+              "type": "string"
+            },
+            "shotSize": {
+              "type": "string"
+            },
+            "emotion": {
+              "type": "string"
+            },
+            "lightingAndAtmosphere": {
+              "type": "string"
+            },
+            "audioEffects": {
+              "type": "string"
+            },
+            "visualPrompt": {
+              "type": "string"
+            },
+            "videoPrompt": {
+              "type": "string"
+            },
+            "camera": {
+              "type": "string"
+            },
+            "motion": {
+              "type": "string"
+            },
+            "timeBeats": {
+              "type": "string"
+            },
+            "mustHave": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "string"
+              }
+            },
+            "optionalDetails": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "continuityOut": {
+              "type": "string"
+            },
+            "negativePrompt": {
+              "type": "string"
+            },
+            "assetRefs": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "nodeId",
+                  "role",
+                  "priority"
+                ],
+                "properties": {
+                  "nodeId": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "character",
+                      "environment",
+                      "wardrobe",
+                      "prop",
+                      "weapon",
+                      "style",
+                      "motion",
+                      "audio"
+                    ]
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "storyboard-rows/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "title",
+      "rows"
+    ],
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "rows": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plotDescription",
+            "dialogue",
+            "narrativeIntent",
+            "viewerPOV",
+            "performanceBlocking",
+            "shotSize",
+            "emotion",
+            "lightingAndAtmosphere",
+            "audioEffects",
+            "camera",
+            "motion",
+            "timeBeats",
+            "imageGenerationPrompt",
+            "videoMotionPrompt",
+            "continuityOut",
+            "negativePrompt",
+            "shotNumber",
+            "durationSeconds",
+            "characters",
+            "mustHave",
+            "optionalDetails"
+          ],
+          "properties": {
+            "plotDescription": {
+              "type": "string"
+            },
+            "dialogue": {
+              "type": "string"
+            },
+            "narrativeIntent": {
+              "type": "string"
+            },
+            "viewerPOV": {
+              "type": "string"
+            },
+            "performanceBlocking": {
+              "type": "string"
+            },
+            "shotSize": {
+              "type": "string"
+            },
+            "emotion": {
+              "type": "string"
+            },
+            "lightingAndAtmosphere": {
+              "type": "string"
+            },
+            "audioEffects": {
+              "type": "string"
+            },
+            "camera": {
+              "type": "string"
+            },
+            "motion": {
+              "type": "string"
+            },
+            "timeBeats": {
+              "type": "string"
+            },
+            "imageGenerationPrompt": {
+              "type": "string"
+            },
+            "videoMotionPrompt": {
+              "type": "string"
+            },
+            "continuityOut": {
+              "type": "string"
+            },
+            "negativePrompt": {
+              "type": "string"
+            },
+            "shotNumber": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "durationSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "characters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mustHave": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "string"
+              }
+            },
+            "optionalDetails": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "subtitle-highlights/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "highlights"
+    ],
+    "properties": {
+      "highlights": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entryIndex",
+            "shouldHighlight",
+            "highlightText",
+            "start",
+            "end"
+          ],
+          "properties": {
+            "entryIndex": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shouldHighlight": {
+              "type": "boolean"
+            },
+            "highlightText": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "director-layout/v1": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "elements"
+    ],
+    "properties": {
+      "elements": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "type",
+            "x",
+            "depth"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "person",
+                "object"
+              ]
+            },
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "depth": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

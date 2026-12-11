@@ -1,0 +1,236 @@
+/* 启动页唯一样式来源：由 index.html 直接引用，React 和 globals.css 加载前的第一帧就生效。
+   这里只能使用字面值或本文件内的变量；globals.css 稍后加载，同名的 --app-splash-bg / --app-splash-fg 会被它按皮肤覆盖。
+   显示与隐藏：#root 为空（应用还没挂载）或 html[data-splash-hold]（services/splash-screen.ts 持有）时可见，否则淡出。 */
+
+:root {
+    --app-splash-bg: #f8f8fa;
+    --app-splash-fg: #1d1d21;
+    --app-splash-logo-base: #8a8a91;
+    --app-splash-logo-mid: #5e5e67;
+    --app-splash-logo-highlight: #1d1d21;
+    --app-splash-logo-static: #1d1d21;
+    /* 浅色底到白只有几级灰阶，径向光晕会出现同心色带，浅色不加光晕。 */
+    --app-splash-glow: transparent;
+    --app-splash-grain-opacity: .035;
+}
+
+.dark {
+    --app-splash-bg: #090909;
+    --app-splash-fg: #ffffff;
+    --app-splash-logo-base: #c9c9c9;
+    --app-splash-logo-mid: #e4e4e4;
+    --app-splash-logo-highlight: #ffffff;
+    --app-splash-logo-static: #f2f2f2;
+    --app-splash-glow: rgba(255, 255, 255, .055);
+    --app-splash-grain-opacity: .05;
+}
+
+.vetra-splash {
+    --splash-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    /* logo 与下方文字作为一组整体上移，视觉重心落在窗口中线附近。 */
+    --splash-lift: clamp(24px, 6vh, 56px);
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-loader, 1200);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--app-splash-bg);
+    color: var(--app-splash-fg);
+    font-family: "Inter Variable", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 360ms var(--splash-ease), visibility 0s linear 360ms;
+}
+
+#root:empty + .vetra-splash,
+html[data-splash-hold] .vetra-splash {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 200ms var(--splash-ease), visibility 0s;
+}
+
+/* 质感层：logo 背后一圈很淡的光，叠一层静态胶片颗粒，缓慢浮现。 */
+.vetra-splash::before,
+.vetra-splash::after {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    content: "";
+    pointer-events: none;
+    animation: vetra-splash-fade 1600ms var(--splash-ease) both;
+}
+
+.vetra-splash::before {
+    background: radial-gradient(ellipse 34% 28% at 50% calc(50% - var(--splash-lift)), var(--app-splash-glow), transparent 72%);
+}
+
+.vetra-splash::after {
+    --vetra-splash-fade-to: var(--app-splash-grain-opacity);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: var(--app-splash-grain-opacity);
+}
+
+.vetra-splash > * { position: relative; z-index: 1; }
+
+.vetra-splash > .vetra-loading-logo { translate: 0 calc(-1 * var(--splash-lift)); }
+
+/* 启动页与路由加载共用的 logo 扫光。 */
+.vetra-loading-logo {
+    display: block;
+    width: min(240px, 42vw);
+    aspect-ratio: 17 / 10;
+    background: linear-gradient(105deg, var(--app-splash-logo-base) 0%, var(--app-splash-logo-mid) 43%, var(--app-splash-logo-highlight) 49%, var(--app-splash-logo-highlight) 52%, var(--app-splash-logo-mid) 58%, var(--app-splash-logo-base) 100%);
+    background-size: 240% 100%;
+    background-position: 100% 0;
+    -webkit-mask: url('/logo.svg') center / contain no-repeat;
+    mask: url('/logo.svg') center / contain no-repeat;
+    animation: vetra-splash-shimmer 2.6s ease-in-out infinite;
+}
+
+/* 品牌字与标语落在 logo 字形下方；偏移量按 logo 宽度换算。 */
+.vetra-splash > .vetra-splash-title {
+    position: absolute;
+    top: calc(50% - var(--splash-lift) + min(240px, 42vw) * 0.2 + 30px);
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.vetra-splash-wordmark {
+    display: flex;
+    padding-left: 0.56em;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.56em;
+    line-height: 1;
+}
+
+.vetra-splash-wordmark > span {
+    display: inline-block;
+    animation: vetra-splash-char-in 1100ms var(--splash-ease) both;
+    animation-delay: calc(240ms + var(--splash-char-index, 0) * 80ms);
+}
+
+.vetra-splash-tagline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0.36em;
+    line-height: 1;
+    color: color-mix(in srgb, var(--app-splash-fg) 50%, transparent);
+    animation: vetra-splash-rise 1000ms var(--splash-ease) 760ms both;
+}
+
+/* 抵消末字后的字距，两侧短线到文字的距离保持对称。 */
+.vetra-splash-tagline > span { margin-right: -0.36em; }
+
+.vetra-splash-tagline::before,
+.vetra-splash-tagline::after {
+    width: 22px;
+    height: 1px;
+    background: color-mix(in srgb, var(--app-splash-fg) 28%, transparent);
+    content: "";
+    animation: vetra-splash-rule 900ms var(--splash-ease) 980ms both;
+}
+
+.vetra-splash-tagline::before { transform-origin: right center; }
+.vetra-splash-tagline::after { transform-origin: left center; }
+
+.vetra-splash > .vetra-splash-status {
+    position: absolute;
+    bottom: max(36px, 8vh);
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    animation: vetra-splash-fade 700ms var(--splash-ease) 1100ms both;
+}
+
+.vetra-splash-progress {
+    position: relative;
+    display: block;
+    width: 120px;
+    height: 1px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--app-splash-fg) 10%, transparent);
+}
+
+.vetra-splash-progress::after {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 42%;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--app-splash-fg) 72%, transparent), transparent);
+    content: "";
+    animation: vetra-splash-sweep 1800ms cubic-bezier(0.64, 0, 0.36, 1) infinite;
+}
+
+.vetra-splash-label {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: color-mix(in srgb, var(--app-splash-fg) 40%, transparent);
+}
+
+@keyframes vetra-splash-fade {
+    from { opacity: 0; }
+    to { opacity: var(--vetra-splash-fade-to, 1); }
+}
+
+@keyframes vetra-splash-char-in {
+    from { opacity: 0; filter: blur(6px); transform: translateY(6px); }
+    to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+@keyframes vetra-splash-rise {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes vetra-splash-rule {
+    from { opacity: 0; transform: scaleX(0); }
+    to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes vetra-splash-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(240%); }
+}
+
+@keyframes vetra-splash-shimmer {
+    0%, 12% { background-position: 100% 0; }
+    82%, 100% { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vetra-splash,
+    #root:empty + .vetra-splash,
+    html[data-splash-hold] .vetra-splash { transition: none; }
+
+    .vetra-splash::before,
+    .vetra-splash::after,
+    .vetra-splash-wordmark > span,
+    .vetra-splash-tagline,
+    .vetra-splash-tagline::before,
+    .vetra-splash-tagline::after,
+    .vetra-splash > .vetra-splash-status,
+    .vetra-splash-progress::after { animation: none; }
+
+    .vetra-splash-progress::after { left: 29%; }
+
+    .vetra-loading-logo {
+        animation: none;
+        background: var(--app-splash-logo-static);
+    }
+}

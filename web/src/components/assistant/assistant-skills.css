@@ -1,0 +1,10 @@
+.assistant-skills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.assistant-skill-chip { display: inline-flex; align-items: center; gap: var(--canvas-mention-chip-gap); min-width: 0; max-width: 100%; min-height: var(--canvas-mention-chip-height); padding-inline: var(--canvas-mention-chip-padding-inline); border: 1px solid color-mix(in srgb, var(--assistant-skill-color) 68%, transparent); border-radius: var(--r-xs); background: transparent; color: var(--assistant-skill-color); font-size: var(--fs-caption); font-weight: 400; vertical-align: middle; }
+.assistant-skill-icon { flex-shrink: 0; line-height: 1; }
+.assistant-skill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-skill-chip svg { flex-shrink: 0; }
+.assistant-skill-chip button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 24px; min-height: 24px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; cursor: pointer; }
+.assistant-skill-chip button:hover:not(:disabled) { background: color-mix(in srgb, var(--assistant-skill-color) 12%, transparent); }
+.assistant-skill-chip button:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: 2px; }
+.assistant-skill-chip button:disabled { opacity: .5; cursor: default; }
+@media (pointer: coarse) { .assistant-skill-chip button { min-width: 44px; min-height: 44px; } }

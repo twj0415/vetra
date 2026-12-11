@@ -1,0 +1,546 @@
+/*
+ * 媒体版本历史弹窗：上方预览与信息，下方缩略图条。
+ * 外壳由 AppDialog 提供；颜色只用 --modal-* / --user-* 语义 token，选中与焦点保持中性灰。
+ * 叠在媒体上的角标固定用深色半透明底，不随主题变化，任何画面上都读得清。
+ */
+.canvas-media-version {
+    --canvas-media-version-badge-bg: rgb(0 0 0 / 0.56);
+    --canvas-media-version-badge-fg: #ffffff;
+    --canvas-media-version-details-width: 256px;
+    --canvas-media-version-stage-height: clamp(240px, 46dvh, 420px);
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    outline: none;
+    color: var(--user-ink);
+    background: var(--modal-surface);
+}
+
+.canvas-media-version-main {
+    display: grid;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) var(--canvas-media-version-details-width);
+    gap: var(--space-5);
+}
+
+/* ---------------- 预览区 ---------------- */
+.canvas-media-version-stage {
+    position: relative;
+    height: var(--canvas-media-version-stage-height);
+    overflow: hidden;
+    border-radius: var(--r-lg);
+    background: var(--modal-surface-footer);
+}
+
+.canvas-media-version-stage-image,
+.canvas-media-version-stage-video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+}
+
+.canvas-media-version-stage-video {
+    background: var(--modal-surface-footer);
+}
+
+.canvas-media-version-stage-audio {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-5);
+    padding: 0 var(--space-10);
+    color: var(--user-ink-muted);
+}
+
+.canvas-media-version-stage-audio audio {
+    width: min(100%, 420px);
+}
+
+.canvas-media-version-badge {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    height: 24px;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: var(--r-sm);
+    background: var(--canvas-media-version-badge-bg);
+    color: var(--canvas-media-version-badge-fg);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+}
+
+.canvas-media-version-badge.is-top-left { top: var(--space-3); left: var(--space-3); }
+.canvas-media-version-badge.is-bottom-left { bottom: var(--space-3); left: var(--space-3); }
+.canvas-media-version-badge.is-bottom-right { right: var(--space-3); bottom: var(--space-3); }
+
+.canvas-media-version-enlarge {
+    position: absolute;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    z-index: 2;
+    display: grid;
+    width: var(--space-8);
+    height: var(--space-8);
+    place-items: center;
+    border-radius: var(--r-md);
+    color: var(--canvas-media-version-badge-fg);
+    background: var(--canvas-media-version-badge-bg);
+}
+
+.canvas-media-version-enlarge:hover { background: rgb(0 0 0 / 0.7); }
+.canvas-media-version-enlarge:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.canvas-media-version-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 20px;
+    color: var(--user-ink-muted);
+    transform: translate(-50%, -50%);
+    animation: canvas-media-version-spin 900ms linear infinite;
+}
+
+.canvas-media-version-spinner.is-inline {
+    position: static;
+    width: 14px;
+    height: 14px;
+    transform: none;
+}
+
+@keyframes canvas-media-version-spin {
+    to { rotate: 360deg; }
+}
+
+.canvas-media-version-unavailable {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-stage-audio .canvas-media-version-unavailable {
+    position: static;
+}
+
+/* 对比：底层是当前版本，上层按分隔线裁出预览版本 */
+.canvas-media-version-compare {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+}
+
+.canvas-media-version-compare-layer {
+    position: absolute;
+    inset: 0;
+}
+
+.canvas-media-version-compare-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 2px;
+    background: var(--btn-solid-bg);
+    outline: none;
+    transform: translateX(-50%);
+}
+
+.canvas-media-version-compare-handle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border-radius: var(--r-full);
+    background: var(--btn-solid-bg);
+    color: var(--btn-solid-fg);
+    box-shadow: var(--elevation-card);
+    transform: translate(-50%, -50%);
+}
+
+.canvas-media-version-compare-handle svg {
+    width: 14px;
+    height: 14px;
+}
+
+.canvas-media-version-compare-divider:focus-visible .canvas-media-version-compare-handle {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+/* ---------------- 信息栏 ---------------- */
+.canvas-media-version-details {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.canvas-media-version-details-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-number {
+    color: var(--user-ink);
+    font-size: var(--fs-title);
+    font-weight: 600;
+    line-height: 1;
+}
+
+.canvas-media-version-source {
+    margin-top: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: var(--space-4) 0 0;
+    padding-top: var(--space-4);
+    border-top: var(--stroke-1) solid var(--modal-hairline);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-rows > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.canvas-media-version-rows dt {
+    flex-shrink: 0;
+    color: var(--user-ink-muted);
+}
+
+.canvas-media-version-rows dd {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--user-ink);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-media-version-prompt {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: var(--stroke-1) solid var(--modal-hairline);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-prompt-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    color: var(--user-ink-muted);
+}
+
+.canvas-media-version-tag {
+    padding: 2px var(--space-2);
+    border-radius: var(--r-xs);
+    background: var(--modal-surface-raised);
+    color: var(--user-ink);
+    font-size: var(--fs-tiny);
+}
+
+.canvas-media-version-prompt p {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    color: var(--user-ink);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+}
+
+.canvas-media-version-prompt p.is-expanded {
+    display: block;
+    max-height: 192px;
+    overflow-y: auto;
+    -webkit-line-clamp: unset;
+}
+
+.canvas-media-version-prompt p.is-muted {
+    color: var(--user-ink-muted);
+}
+
+.canvas-media-version-prompt-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.canvas-media-version-prompt-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    cursor: pointer;
+    transition: color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-media-version-prompt-actions button:hover { color: var(--user-ink); }
+.canvas-media-version-prompt-actions button:focus-visible {
+    border-radius: var(--r-xs);
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+/* ---------------- 缩略图条 ---------------- */
+.canvas-media-version-strip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+}
+
+.canvas-media-version-strip-title {
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+.canvas-media-version-strip-title > span {
+    margin-left: var(--space-1);
+    color: var(--user-ink-muted);
+}
+
+.canvas-media-version-keys {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-strip {
+    display: flex;
+    gap: var(--space-3);
+    margin: 0 calc(var(--space-1) * -1);
+    padding: var(--space-1) var(--space-1) var(--space-2);
+    overflow-x: auto;
+    overscroll-behavior: contain;
+}
+
+.canvas-media-version-thumb {
+    display: flex;
+    width: 128px;
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+}
+
+.canvas-media-version-thumb.is-pending {
+    cursor: default;
+}
+
+.canvas-media-version-thumb-media {
+    position: relative;
+    display: flex;
+    height: 72px;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--modal-surface-footer);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-thumb-media img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* 描边画在缩略图上层，图片铺满时也看得见 */
+.canvas-media-version-thumb-media::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 var(--stroke-1) var(--modal-hairline);
+    content: "";
+    pointer-events: none;
+    transition: box-shadow var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-media-version-thumb:hover .canvas-media-version-thumb-media::after {
+    box-shadow: inset 0 0 0 var(--stroke-1) var(--user-border-strong);
+}
+
+/* 选中用中性高对比描边，不引入强调色 */
+.canvas-media-version-thumb.is-selected .canvas-media-version-thumb-media::after {
+    box-shadow: inset 0 0 0 var(--stroke-2) var(--user-ink);
+}
+
+.canvas-media-version-thumb:focus-visible .canvas-media-version-thumb-media {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+.canvas-media-version-thumb.is-pending .canvas-media-version-thumb-media {
+    border: var(--stroke-1) dashed var(--user-border-strong);
+    background: transparent;
+}
+
+.canvas-media-version-thumb.is-pending .canvas-media-version-thumb-media::after {
+    content: none;
+}
+
+.canvas-media-version-thumb-current {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 2;
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    border-radius: var(--r-xs);
+    background: var(--canvas-media-version-badge-bg);
+    color: var(--canvas-media-version-badge-fg);
+    font-size: var(--fs-tiny);
+    font-weight: 500;
+    backdrop-filter: blur(8px);
+}
+
+.canvas-media-version-thumb-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 2px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-thumb-meta > span:first-child {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.canvas-media-version-thumb-meta > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-media-version-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-12) var(--space-6);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.canvas-media-version-empty p { margin: 0; }
+
+/* ---------------- 底栏 ---------------- */
+.canvas-media-version-footer {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.canvas-media-version-footer-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.canvas-media-version-footer-note {
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+    .canvas-media-version-main {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .canvas-media-version-details {
+        overflow: visible;
+    }
+
+    .canvas-media-version-keys,
+    .canvas-media-version-footer-note {
+        display: none;
+    }
+
+    .canvas-media-version-footer {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .canvas-media-version-footer-group {
+        margin-right: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-media-version-spinner { animation: none; }
+    .canvas-media-version-thumb-media::after,
+    .canvas-media-version-prompt-actions button { transition: none; }
+}

@@ -1,0 +1,69 @@
+package repository
+
+import (
+	"time"
+
+	"infinite-canvas/backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+func (r *Repository) ClaimNextResourceDeletionJob(owner string, leaseDuration time.Duration) (*model.ResourceDeletionJob, error) {
+	var job model.ResourceDeletionJob
+	now := time.Now()
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		query := resourceDeletionJobsAvailableAt(tx.Model(&model.ResourceDeletionJob{}), now).
+			Order("next_attempt_at asc, created_at asc").Limit(1)
+		result := query.Find(&job)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return result.Error
+		}
+		claim := resourceDeletionJobsAvailableAt(tx.Model(&model.ResourceDeletionJob{}).Where("id = ?", job.ID), now)
+		updated := claim.Updates(map[string]any{
+			"status":           model.ResourceDeletionStatusProcessing,
+			"attempts":         gorm.Expr("attempts + ?", 1),
+			"lease_owner":      owner,
+			"lease_expires_at": now.Add(leaseDuration),
+			"updated_at":       now,
+		})
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected == 0 {
+			job = model.ResourceDeletionJob{}
+			return nil
+		}
+		return tx.First(&job, "id = ?", job.ID).Error
+	})
+	if err != nil || job.ID == "" {
+		return nil, err
+	}
+	return &job, nil
+}
+
+func resourceDeletionJobsAvailableAt(query *gorm.DB, now time.Time) *gorm.DB {
+	return query.Where(
+		"(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND next_attempt_at <= ?",
+		model.ResourceDeletionStatusPending,
+		model.ResourceDeletionStatusProcessing,
+		now,
+		now,
+	)
+}
+
+func (r *Repository) CompleteResourceDeletionJob(id string, owner string) error {
+	return r.db.Where("id = ? AND lease_owner = ?", id, owner).Delete(&model.ResourceDeletionJob{}).Error
+}
+
+func (r *Repository) RetryResourceDeletionJob(id string, owner string, lastError string, nextAttemptAt time.Time) error {
+	return r.db.Model(&model.ResourceDeletionJob{}).
+		Where("id = ? AND lease_owner = ?", id, owner).
+		Updates(map[string]any{
+			"status":           model.ResourceDeletionStatusPending,
+			"last_error":       lastError,
+			"next_attempt_at":  nextAttemptAt,
+			"lease_owner":      "",
+			"lease_expires_at": nil,
+			"updated_at":       time.Now(),
+		}).Error
+}

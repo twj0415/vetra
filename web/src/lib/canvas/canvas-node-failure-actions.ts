@@ -1,0 +1,33 @@
+import { canvasNodeFailureExplanation } from "@/lib/canvas/canvas-node-failure";
+import { isGenerationTaskSubmissionUncertain } from "@/lib/generation-task-display";
+import type { GenerationTask } from "@/services/api/task-center";
+import type { CanvasNodeData } from "@/types/canvas";
+import { generationTaskCancellationPending } from "@/lib/generation-task-error";
+
+/**
+ * 失败节点可以做什么：节点上的失败卡片和任务面板「需处理」共用这一份判断，
+ * 两处给出的重试、继续取回和查看详情入口必须一致。
+ */
+export function canvasNodeFailureActions(node: CanvasNodeData) {
+    const explanation = canvasNodeFailureExplanation(node);
+    const submissionUncertain = isGenerationTaskSubmissionUncertain({
+        status: (node.metadata?.taskStatus || "failed") as GenerationTask["status"],
+        stage: node.metadata?.taskStage,
+    }) || explanation.uncertain;
+    // 提交结果不确定或结果下载失败时重新生成可能重复扣费，只留查看原任务和继续取回。
+    const pendingCancellation = generationTaskCancellationPending({ status: node.metadata?.taskStatus || "failed", providerCancelStatus: node.metadata?.taskProviderCancelStatus, providerRequestId: node.metadata?.taskProviderRequestId });
+    const canRetry = !pendingCancellation && (explanation.category === "result_target_unavailable" || !(submissionUncertain || explanation.blockManualRetry || node.metadata?.taskHasOutput || node.metadata?.taskState === "status_unavailable" || node.metadata?.taskState === "permanent_failure" || node.metadata?.taskStatus === "succeeded"));
+    const retryLabel = explanation.category === "result_target_unavailable"
+        ? "生成历史"
+        : node.metadata?.isBatchRoot
+            ? "重新生成失败项"
+            : "重新生成";
+    return {
+        explanation,
+        submissionUncertain,
+        canRetry,
+        retryLabel,
+        canReloadResource: Boolean(node.metadata?.resourceReloadAvailable),
+        canOpenDetails: Boolean(node.metadata?.taskId),
+    };
+}

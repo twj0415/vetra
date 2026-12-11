@@ -1,0 +1,305 @@
+---
+title: 后端数据库
+description: vetra后端核心持久化表与状态边界
+---
+
+# 后端数据库
+
+后端通过 GORM 管理本地 SQLite 表结构。Backend 启动时按版本顺序应用缺失迁移并写入 `local_schema_migrations`。业务写路径必须通过 service 和 repository 的状态约束，不能直接依赖前端状态。
+
+## 结构迁移与版本
+
+当前代码的结构版本为 v30。正式 v1.6.21 的结构版本为 v3，历史 Agent 候选曾使用 v3–v6，另有图片恢复预览分支使用 v3 或 v7；这些预览编号不能当作正式版本已发布的证据。当前版本与迁移序列以 `backend/internal/database/local_schema.go` 的 `CurrentSchemaVersion` 和 `canonicalLocalMigrations()` 为准。
+
+### 本地模型配置加密
+
+`local-model-config.json` 和它的 `.bak` 使用 `schemaVersion: 2` 外层封装，`encryptedConfig` 为 AES-GCM 密文。解密后仍使用原有 provider state、revision 与助手默认授权记录；保存冲突校验保持不变。API Key、Secret Key 和自定义 Header 值不以明文保存在这些文件或持久任务输入中。读取旧明文配置时会原子加密主配置和备份，保留配置内容与 CAS 版本；配置加密失败会明确报错。
+
+加密密钥是工作区的 `.settings-key`，备份和恢复必须包含它。密钥丢失或损坏时拒绝解密和覆盖现有配置，不自动创建替代密钥。文件加密不能防止拥有同一工作区读取权限的程序访问凭据。
+
+旧版本不能读取这个加密封装。降级前须停止所有工作区写入者，恢复升级前的完整工作区备份；不能只替换可执行文件后继续写入新配置。自动更新器的二进制回滚与工作区数据恢复是不同操作。
+
+
+### 统一工作区与专业技能
+
+| 迁移 | 数据变化与约束 |
+| --- | --- |
+| v23 `creative-mode-policy` | 保留历史迁移编号；新库不创建模式设置或回合模式字段，不额外结算旧活动回合 |
+| v24 `professional-skills` | `skills` 增加维护方、插件 ID/版本/技能 ID及用户副本来源；`user_skill_preferences.disabled` 与表示常用的 `enabled` 独立。插件原包只读，复制后由用户维护 |
+| v25 `creative-artifacts` | 保留历史迁移编号。新工作区跳过成果表，已有工作区继续保留旧表和数据 |
+| v26 `skill-read-pins` | `assistant_turns.loaded_skill_pins_json` 记录本轮实际读取的技能固定版本，与用户主动选择的 `skill_pins_json` 分开；恢复不自动替换版本 |
+| v27 `unified-creative-workspace` | 删除 `creative_mode_settings`、回合的 `creative_mode/mode_revision/policy_version` 和 `skills.modes_json`；保留对话、作品、画布、任务与技能。按破坏性结构迁移执行升级前备份 |
+| v28 `creation-conversation-inbox` | `creation_conversations` 追加 `last_viewed_at`、`archived_at` 与 `(user_id, archived_at)` 索引；两列由独立 UPDATE 写入，不参与 document revision，也不推进 `updated_at` |
+| v29 `generation-context` | `assistant_turns` 追加私有 `context_json` TEXT，保存生成准备的冻结输入和结算结果；旧轮次保持空值，不猜测补全历史上下文 |
+| v30 `inspiration-library` | 新建 `inspirations`，灵感作品从浏览器 IndexedDB 迁到服务端；旧表、旧数据和其他业务表结构不变 |
+
+`assistant_turns.context_json` 不随业务轮次 JSON 公开返回。生成准备开始时保存原始要求及白名单生成参数，结算时保存经过验证的准备结果；相同结果重复结算保持幂等，不同结果或过期结算返回冲突。直接生成必须匹配同一用户、会话、未撤销且已经结算为 `ready` 的准备轮次及其冻结参数。迁移不将旧轮次的空字段视作有效准备结果，也不声明 Go 数据库和官方 Durable 数据库之间存在跨库原子事务。
+
+v14 `assistant-skill-version-pins` 为 `assistant_turns` 追加文本列 `skill_pins_json`。保存用户明确选定的技能、版本和内容摘要；旧回合留空。迁移保留未知字段、旧历史和回合快照。恢复时重新校验安装授权与包文件校验和，不自动切换新版。
+
+v15 `assistant-permission-and-canvas-snapshots` 追加文本列 `permission_mode` 和 `canvas_snapshots_json`，不改写已应用的 v14 ledger。权限字段保存只读、当前画布或完全访问；旧空值按当前画布处理。快照按目标画布保存其首次写入前的 revision 与完整文档，供跨画布整组撤销使用；快照、实际写入和操作回执在同一事务提交。缺列会阻止 Ready，未知列、旧回合与历史内容保留。
+
+v16 `assistant-durable-session-binding` 追加 `durable_session_id` 与 `durable_native_sources` 文本列。由内置宿主按官方持久会话绑定原回合，绑定后不可转移；精确记录历史原生素材的资源与版本，不把历史读取资格并入本轮工具权限。恢复原生历史仍验证同用户、同会话、当前回合未结束以及资源归属、可用状态和文件摘要；旧历史仅凭官方提交与宿主日志的明确关联迁移，无法证明时提示新对话重新添加。
+
+v17 `assistant-creation-scope` 为 `assistant_turns` 追加 `scope_kind`、`scope_id`、`client_request_id`、`request_hash`，旧范围按真实 `canvas_id` 回填。范围时间索引为 `(user_id, scope_kind, scope_id, created_at, turn_id)`；请求身份在 `(user_id, scope_kind, scope_id, client_request_id)` 上部分唯一，仅约束非空 ID。`creation_conversations` 追加 `runtime_kind`、`runtime_session_id`；一个独立创作对话绑定一个 Durable 会话。`creation_runs` 追加 `conversation_id`、`origin_turn_id` 和 `(user_id, conversation_id, created_at, id)` 索引。草稿沿用 run/submission，不另建批准表；显式媒体提交使用 `chat:direct:<会话与请求标识哈希>` 作为 `client_key`，同一标识复用原任务；核对未知且未准入的请求时保存 `cancelled` 墓碑以阻止迟到请求执行，不新增列；新对话稿由官方 Durable 保存，禁止客户端全量覆盖。
+
+对于首次应用后续迁移的历史工作区，v17 创建缺失的 `creation_runs`、`creation_submissions`，v18 创建缺失的 `skills`、`skill_versions`、`skill_files`，v20 创建缺失的 `api_call_logs`。已有表继续按各迁移追加字段，保留业务行、未知扩展列和已占用的历史版本记录；不重放核心建表迁移，也不将当前版本的缺表损坏视为正常升级。
+
+
+v13 `upload-reservation-witness` 追加 `user_upload_reservations`，以 `(user_id, identity)` 唯一索引记录未完成上传预留的日期和字节数。日额仍由 `user_daily_upload_usages` 记账，预留索引与日额增加在同一事务内完成。资源进入 READY 时与状态保存在同一事务清除索引并保留日额；进入 FAILED 或放弃时与状态保存在同一事务按索引金额和日期释放。FAILED 准入只把状态改成 PENDING，不退日额。未结算资源写成 READY 前必须持有见证，缺见证时再预留；残留 FAILED 若仍持有原见证则沿用，不二次扣额。已结算 READY 丢失物理文件时，恢复不重新预留；物理写入或最终保存失败保留原 READY 状态并返回错误，下一次恢复仍复用原资源身份及已消费额度。启动恢复：无对应资源则释放一次；PENDING 保留索引；FAILED 释放；READY 清索引且保留日额。删除 READY 资源只清索引，不把已计入日额当成孤儿退还。重复清理不再扣减其他上传的日额。分片会话文件不是配额账；查询失败时保留恢复证据并记录恢复错误。同一身份的进行中重复预留映射为上传进行中。
+
+实验 v8 `reconcile-product-agent-schema` 在一个事务中补齐 `tasks.failure_diagnostics`（可空 TEXT）、图片恢复表 `image_submissions`、Agent 操作表（包括 `turn_id` 索引）、任务 `client_operation_id`/`client_operation_hash` 和用户维度操作编号唯一索引。已有数据和原迁移名称保持不变；不通过重建 `tasks` 来删除产品字段。相同版本号但缺表、列或必要索引时拒绝 Ready；未来更高版本拒绝迁移。唯一索引遇到重复身份时整步回滚，不自动删除或合并任务。
+
+v13 迁移前遗留的 PENDING/FAILED 若没有可关联的预留索引，迁移写入 `day=unattributed, size=0` 标记，不依据匿名日总量猜测是否已预留。上述释放、消费规则仅适用于有明确日期及正字节数的见证；未归属标记在重启、失败、重试及释放时保留，自动恢复返回 409，原资源和日额不变。删除该资源记录只移除标记，不退还无法归属的日额；这条仓储行为不代表产品提供独立的未完成资源删除按钮。升级后的新上传若缺见证，仍按正常流程预留一次。该回填属于尚未发布的 v13，已运行早期 v13 实验构建的开发库不自动重跑迁移。
+
+### 迁移实验的隔离验收与回滚
+
+v9 `repair-product-agent-contracts` 为已经标记 v8 但缺少诊断列、恢复表或恢复字段的合成历史结构提供显式修复；不重写历史 ledger。Ready 同时检查图片恢复与 Agent 操作表的完整字段、主键，以及任务操作编号唯一索引的列顺序、唯一性和非部分索引属性。已有表缺主键时拒绝自动重建；重复操作身份无法建立唯一索引时保留全部行并回滚。结构校验在 v9 事务内完成后才写入版本。v10 `assistant-business-turns` 在 v9 之后只追加 `assistant_turns` 及 `(user_id, canvas_id)` 索引，不改写 v1–v9 身份。v11 `creation-conversations` 再追加 `creation_conversations`、`(user_id, updated_at)` 索引，以及 `(user_id, import_operation_id)` 部分唯一索引（仅 `import_operation_id` 非空），主键为 `(user_id, conversation_id)`，不改写 v1–v10 身份。同为当前版本但缺结构仍阻断，未来版本拒绝迁移。状态接口在结构损坏时保留实际版本，不能用 Ready=false、current=0 掩盖已经存在的 ledger。
+
+在本分支仓库根目录执行以下命令，仅创建 `t.TempDir()` 内的合成 SQLite 数据库；不打开应用、不读取真实工作区、不连接上游。
+
+```sh
+cd backend
+go test ./internal/database -count=1
+go test ./internal/database -run 'TestAgentProductReconcile' -count=1 -v
+go test ./internal/database -run 'TestAgentProductReconcileBackupRestoreUsesOldSchemaCopy' -count=1 -v
+go test ./internal/database -run 'TestSchemaRepair|TestSchemaReadiness' -count=1 -v
+```
+
+验收在真实 SQLite 文件中按历史 DDL 建立任务、Agent 操作和图片恢复表，再追加未知扩展列；不从当前模型删列来模拟这些历史表，也不使用客户数据库副本。覆盖正式 v2/v3、Agent v3/v4/v5/v6、图片恢复预览 v3/v7、同号异名且缺表、整合 v8/v9 等布局。检查任务结果、失败诊断、资源记录、Agent 回执、恢复发送计数、未知字段、原 ledger 和唯一索引。v3–v9 升级不对旧业务表执行整表 AutoMigrate。注入 v8/v9 ledger 写入故障验证 DDL 与 ledger 同时回滚；重复操作身份阻止升级且保留所有行。未来版本在任何 DDL 前拒绝。备份用 SQLite `VACUUM INTO` 生成一致副本，迁移后从未修改的备份重新打开并验证旧版本及输出引用。
+
+本整合分支已包含产品功能与 Agent 合同；数据库迁移测试仍不能替代运行验收。真实 CLI/MCP 服务与重启回放使用下列独立测试：它构建 CLI，在临时 SQLite 工作区启动本机 HTTP 服务，写入后关闭并重开服务，再以相同操作编号验证仅一次写入，并运行官方 MCP 客户端握手、工具调用、幂等冲突及只读检查。测试不配置模型、不调用付费上游。
+
+```sh
+cd backend
+go test ./cmd/vetra -run TestCLIAndMCPAgainstIsolatedIntegratedRuntime -count=1 -v
+go test -race ./internal/app -run 'TestImageSubmission|TestCreateTaskReplaysSameClientOperation|TestMCPApprovedFrozenArgsPersistOneTaskAcrossDuplicateAndRestart' -count=1
+```
+
+Agent 宿主在安装仓库锁定的依赖后，可从仓库根目录执行 `bun test agent-host/*.test.mjs`；其中运行探针使用真实 Node/pi SDK 和本机模型、操作端点替身。该结果不代表真实供应商、用户工作区或桌面安装链已经验收。任何真实升级都必须先停止所有工作区写入者，创建完整工作区备份（包括 SQLite、资源文件和设置加密密钥），验证备份可读取，再只对独立副本升级并核验结果。正式安装、发布及真实数据库迁移还需用户单独授权。
+
+回滚只允许停止新程序后，将升级前完整备份恢复到新的隔离目录，由与该备份版本匹配的二进制打开；不得把旧程序指向已升级数据库，不得删除 v8/v9 ledger、降低版本号或删列模拟回滚。升级后产生的新数据不在旧备份中，应保留升级后目录并由 owner 决定如何迁回。本实验没有执行任何真实数据备份、升级、回滚或应用安装。
+
+### 桌面本地任务诊断
+
+`failure_diagnostics` 的请求记录可包含 `transportPhase` 和 `transportRoute`，分别保存脱敏的连接阶段与直连/代理类型；这两个可选 JSON 字段不需要数据库迁移。旧记录缺失这些字段时，不据此推断请求未发送，也不自动解锁提交状态未知的任务。
+
+本地 SQLite 使用 `local_schema_migrations` 记录版本，当前版本见本页“结构迁移与版本”。以下按历史迁移说明诊断列及后续字段，不另定义当前候选版本。正式 v3 为 `tasks` 新增可空文本列 `failure_diagnostics`，存储有界、脱敏的执行证据和失败摘要；旧任务保留空值。失败诊断与任务终态在同一次带租约校验的更新中保存，成功任务也保留执行证据，主动重试时清除上一轮诊断。任务列表和详情均读取该列，字段说明见 [HTTP API](./http-api.mdx)。整合 v8 同时补齐历史分支可能缺失的产品与 Agent 结构，v9 修复已标 v8 的已知结构缺损并强化完整性检查，v10 追加助手业务回合表，v11 追加创作对话表，v12 追加画布文件夹与画板，v13 追加上传预留恢复索引，v14 追加固定技能版本，v15 追加内置权限和跨画布快照，v16 追加助手持久会话绑定，v17 追加独立创作范围与请求去重，v18 精简本地技能结构，v19 补齐 GitHub 手动更新来源字段，v20 补齐模型请求来源和对话关联，v21 分开保存错误分类和上游错误说明，v22 追加用户常用技能关系，保留原迁移记录、Agent 表和任务扩展列。
+
+v20 为 `api_call_logs` 新增可空 `origin`、`turn_id`、`session_id` 文本列及 `idx_api_logs_origin` 索引。`origin` 为 `canvas`、`creation`、`project` 或 `test`；`source` 保留技术入口，当前 Agent 使用 `assistant-runtime`，后端任务使用 `backend-task`。现有媒体请求只按同一用户的任务、创作提交/运行与画布关系回填来源，模型测试入口写入 `test`，无法证明的记录留空。当前 Agent 每次实际文本请求先保存 `running`，随后按同一请求 ID 更新为 `succeeded`、`failed`、`cancelled` 或 `unknown`；这不是对话消息表，不补造此前未记录的请求。
+
+v21 为 `api_call_logs` 新增可空文本列 `provider_error_code`、`provider_error_message`、`error_reason`、`error_action`。新请求的 `error_code` 保存内部错误分类；新增列分别保存上游错误码、脱敏后的上游说明、中文原因与处理建议。上游说明最多 240 个字符，移除密钥、签名地址与可识别的提示词回显，不保存 HTML 错误页面或未知 JSON 对象作为说明。无上游响应的连接失败不伪造上游错误；历史记录保持原样，不补造此前没有保存的详情。
+
+部分预览版曾将 v3–v6 用于其他迁移。启动时还会按实际表结构检查并补齐 `failure_diagnostics`，不覆盖迁移记录、不删除预览版字段或旧任务；就绪检查同时要求最低版本和该字段存在。任务入库失败返回 HTTP 500、`reason=local_storage_failed`，界面明确显示本地保存失败、尚未提交生成。内部错误链保留数据库原因，HTTP 响应不包含 SQL 原文；handler 日志记录错误类型。
+
+该迁移不删除任务或用户素材。升级后旧版程序会因本地 schema 版本检查而拒绝连接；修复发布应使用更高版本，不能通过降级二进制或删除诊断列回滚用户数据库。
+
+实验 Agent 的 v3–v6 与正式版本使用过重叠编号，迁移执行器按最大已应用版本推进。图片恢复预览 v7 不创建 Agent 运行时结构。本分支通过 v8 追加迁移显式补齐 `agent_op_records`（包含 `turn_id` 及其索引）、`tasks.client_operation_id`、`tasks.client_operation_hash` 和 `(user_id, client_operation_id)` 唯一索引；不依赖旧 v3–v6 再次执行。历史 Agent v6 程序不能直接连接升级后的 v7/v8 数据库。
+
+原生桌面完整交互、Windows 真机升级和用户数据副本验收仍是发布门槛。历史候选及旧数据备份独立保留，更新开发分支不触发真实工作区迁移。
+
+历史图片恢复预览 v7 拒绝同为 v7 但缺少 `image_submissions` 或 `tasks.failure_diagnostics` 的数据库；本候选通过追加 v8/v9 显式补齐这些历史结构，再以 v10 追加业务回合表，v11 追加创作对话表。同为当前版本但结构缺损仍拒绝 Ready，版本号本身不构成结构完备证明。不能改历史记录伪造兼容。回滚只能停止所有写入者后，恢复升级前完整工作区备份到独立目录，再用匹配该备份的旧二进制打开；禁止旧程序直接打开新数据库。
+
+### 桌面图片请求恢复
+
+本地工作区使用 `local_schema_migrations`；版本 7 新增 `image_submissions`。每条记录绑定用户、任务和路由尝试，保存经工作区密钥加密的完整 HTTP 请求（包括素材、请求头和幂等键）、首次保存时间、已发送次数及网关已返回成功的标记。任务 API 不返回这些字段。恢复前校验任务归属、运行状态和有效租约；保存失败时不发出请求。
+
+HTTPS 图片提交前读取同源 `/models` 元数据，仅成功响应明确声明 `X-Image-Submission-Protocol: idempotency-key-v1` 时，对对应 `/images/generations`、`/images/edits` 启用同键恢复，不按域名授权。元数据请求不跟随重定向。网络中断、服务暂时不可用和 `image_submission_pending` 使用原字节和原键退避重试；尚未收到成功响应时，每次提交最多发送 12 次，每轮等待最长 10 分钟（仍受任务超时限制），重启不会重置计数。已收到成功响应后，如本地保存失败，可继续取回同一回执：每轮最多三次网络尝试，轮次之间按 1–15 分钟退避，首次保存请求后 23 小时停止，为网关 24 小时回执保留期留出余量。明确限流拒绝可创建新尝试，单个任务轮次最多三次；余额、鉴权、参数及审核失败不会自动重新生成。未知结果、过期回执与幂等冲突停止自动恢复，并阻止任务重试接口和画布新建重试任务换键重发。取消只停止本地等待，不表示上游已取消或退款。
+
+新请求入库时清除超过 24 小时的历史请求密文，保留身份记录，避免过期记录被误当成未提交任务。此表是提交恢复记录，不是任务状态或计费的第二套来源；现有任务表、租约和终态规则继续决定画布展示与取消。
+
+未声明协议的上游不启用同键恢复；图片提交结果不明确时停止自动重发，并禁止通过任务重试换键重新生成。恢复等待会持久化本轮诊断证据，以便重启后继续排查。媒体文件写入与任务完成不属于同一事务；在两者之间崩溃可能留下未关联的本地资源，幂等上游恢复不等于本地文件写入的恰好一次保证。
+
+图片生成成功后先保存原始结果 URL，再交给现有断点下载流程保存资源和绑定画布。待下载任务的 `input_json.imageDeliveryCipher` 仅保存工作区密钥加密的下载配置，不含参考图或提示词，任务 API 不返回该字段；所有产物保存后清除。鉴权头只发送给原渠道同源地址，重定向离开原站后不再恢复。桌面下载复用账号连接的静态系统代理和排除地址规则，显式环境代理优先，目标地址仍须通过统一出站校验：默认限制本机与局域网，通过主机白名单精确放行，始终拒绝链路本地、未指定、组播和带账号密码的 URL。
+
+旧版图片任务若仅有一条完整、成功的 OpenAI 图片创建回执，任务重试先恢复该回执中的原图 URL，再继续下载，不创建新生成任务。多次创建回执、失败响应或不完整正文不作为成功恢复的依据；原任务和诊断记录继续保留。
+
+### 旧内置 Agent 运行时（已退场，数据保留）
+
+旧内置 Agent 已从产品运行面退场：`/agent/*` 接口不再注册，通用任务创建、任务重试和任务执行都按产品边界拒绝 `cloud_agent`、`cloud_agent_step` 和 `agent_memory_compact`，Agent 轮次调度与记忆压缩调度也不再随 worker 启动。下面的结构与数据保持原样，不做破坏性迁移，便于后续替换内核复用或迁移。
+
+退场前的设计如下。每轮 Agent 存为 `tasks` 中 `operation = cloud_agent` 的 `canvas_text` 任务，任务 `input_json.cloudAgent` 保存版本 1 的已校验请求、父轮 ID、请求指纹和技能快照；历史从服务端父轮结果构造。任务 ID 由用户与幂等键确定，利用现有主键、任务 admission 和积分预留事务防止重复提交重复扣费。Agent 的模型循环、工具调用、审批、子任务和事件写入 `cloud_agent_executions.state_json`，任务 Worker 只负责推进状态，不依赖浏览器连接。公共任务创建与重试接口禁止绕过 Agent admission；删除任务会影响该轮继续对话与回放。这些约束现在由“退场即拒绝”的产品边界保证。
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `cloud_agent_executions` | 保存旧内置 Agent 每轮的持久化执行状态、修订号和运行状态（保留，不再有新写入） | `(id, user_id)` 归属受服务端校验；状态通过 revision CAS 更新；`state_json` 包含技能快照、工具调用、审批、活动子任务和事件，不保存浏览器密钥 |
+| `agent_profiles` | 保存用户、项目和画布层的旧内置 Agent 常驻偏好、哈希和独立 revision（保留，不再有新写入） | `(user_id, scope, project_id, canvas_id)` 唯一；归属由 service 校验，写入使用 revision CAS；正文不能授权新能力 |
+| `agent_lessons` | 用户私有的旧内置 Agent 记忆（保留）。原设计中 Agent 写入待审、用户批准后才会注入该用户的会话 | 按 `author_user_id` 隔离；写入机械脱敏；`steps_json` 存路线；`hits` 是主动查阅、`injected` 是自动注入；管理员可按用户查看和删除，不能代批 |
+| `agent_memory_settings` | 用户私有的旧内置 Agent 记忆压缩周期、文本模型和最近一次压缩任务状态（保留，自动压缩已停止） | 主键 `user_id`；压缩结果只在 `compact_task_id` 匹配时应用到该用户已批准记忆 |
+
+### 本地工作区结构（桌面形态）
+
+桌面端与服务端使用同一套 `local_schema_migrations` 和规范迁移目录，当前版本见本页“结构迁移与版本”。v11 为 `creation-conversations`，v12 为 `canvas-library-drawings`；不再把早期分支的编号分配当作独立现行序列。
+
+早期 Agent 分支曾将 v3 用于 `agent-operation-records`；现行规范目录中的 v3 是 `task-failure-diagnostics`。v4/v5 为任务补充客户端操作编号和哈希，v6/v8/v9 负责助手操作回执的归属及历史结构协调修复。占用的历史编号不会因名称不同而重跑，缺失结构通过后续迁移补齐。迁移只新增结构，不重写画布、项目或任务数据；结构创建与迁移记录在同一事务中提交。重复启动不会重复迁移，已成功操作的幂等结果在重启后继续回放。
+
+`turn_id` 为空表示这次写入不属于助手回合（CLI、MCP 与 owner 直连都是如此）。回读既有 `opId` 时不会改写 `turn_id`，同一稳定操作在跨回合重放后仍归属最早执行它的那一轮。
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `canvas_projects` | 画布文档（含 `revision` 与 `library_folder_id`） | 写入按 `revision` 原子 CAS：缺少读取时的 revision 或 revision 已过期都拒绝，不会覆盖别人刚写入的内容；`viewport` 属于本机查看偏好，由服务端规范化，不按内容保存；文件夹归属以 `library_folder_id` 为准，读回时覆盖 payload 中的 `folderId` |
+| `canvas_library_folders` | 画布库文件夹 | 按用户归属；删除写入 `deleted_at` 墓碑并清空封面引用，不会物理删行；同时把仍指向它的画布 `library_folder_id`、`payload_json` 与 `revision` 一并更新并记历史。同 ID 不能再导入。封面是资源 ID |
+| `canvas_drawings` | 画板快照与 revision | 主键 `(user_id, canvas_id, drawing_id)`；写入按 revision CAS，丢失应答且正文相同可回放已提交结果；预览和成品字节走资源 ID，参与资源删除引用检查；删除写入墓碑并清空快照与资源引用。未保存草稿由前端保留为可恢复内容，禁止按原 ID 自动重建；后端不另存一份正文。快照计入账号画布和素材数据上限（`StructuredDataMB`），HTTP 请求体为该上限加 JSON 信封余量，没有单独的 8MB 画板上限 |
+| `canvas_snapshots`、`canvas_snapshot_resources` | 画布历史快照与快照引用的资源 | 快照读写按归属校验；历史恢复同样走 revision 前置条件 |
+| `agent_op_records` | 统一操作层的幂等记录：`(user_id, op_id)` 主键、payload 哈希、状态与可空 `turn_id` | 同一 `opId` 同参数回读原结果、不同参数返回冲突；失败操作回滚且不留幂等记录；只在本用户命名空间内回放，不跨用户读取；`turn_id` 与业务写入同事务提交，只有后端鉴权的内置宿主能写入归属 |
+| `assistant_turns` | 助手业务回合：范围、权限、轮前画布快照、结算摘要与撤销标记 | 主键 `turn_id`；必须带用户与真实业务范围；画布范围保存 canvas_id，创作范围保存 conversationId；open 回合才接受写入归属。v15 `permission_mode` 按回合固定，`canvas_snapshots_json` 保存所有写入目标的轮前文档与版本；撤销先检查全部目标，再将旧文档写成新 revision，与 undone 标记同事务提交。v14 `skill_pins_json` 保存用户选定的技能 ID、版本 ID 与内容摘要，并附带选定时记下的显示名 `skillName` 与版本号 `version`（只用于显示，不参与身份比较；旧记录可能没有）；恢复不得自动替换版本。不保存模型对话稿 |
+| `creation_conversations` | `/create` 页面对话元数据与旧消息文档 | 主键 `(user_id, conversation_id)`；按 revision CAS 写入；删除写墓碑，稳定 ID 不会被 IndexedDB 缓存复活。导入操作在 `(user_id, import_operation_id)` 上有部分唯一索引。不保存密钥。临时媒体只从附件/结果 URL 字段去掉，正文保留。删除对话不删除任务或素材。v28 起 `last_viewed_at` 只由列表交互显式推进，`archived_at` 只把会话从默认列表隐藏；列表状态（执行中/已完成/结果待核对/失败/空闲）与未读均由 `assistant_turns` 和任务聚合派生，不落库，也不维护第二套状态机。查看后 `last_viewed_at` 不早于最近一次终态时间，已完成、失败和待核对状态随之回落为空闲，只有仍未结束的轮次或任务继续显示执行中 |
+
+版本 10 `assistant-business-turns` 为既有 v9 工作区创建 `assistant_turns`。旧 JSON 文件 `assistant-turns/<hexID>.json` 是只读迁移输入，按被访问的 ID 校验后导入，导入后不再作为竞争事实；生产路径不改写、不删除原文件。保留策略只压缩超龄大快照、留下身份墓碑，不会删掉进行中的回合、回执引用的回合或操作回执。操作层若要把回执记到某一轮，必须在该操作自己的事务里校验回合仍为 open；只做事务外预检无法关闭结算与写入的竞态。
+
+版本 11 `creation-conversations` 为既有 v10 工作区创建 `creation_conversations`。浏览器 IndexedDB `creation-conversations-v1` 只是导入源：没有后端记录或墓碑时，按稳定 `operationId` 与文档哈希在同一事务内导入；已有记录不覆盖。全量数组替换会删掉未见过的对话，因此写入是按对话 CAS，删除走显式墓碑。后续任务绑定可在同一调用方事务里调用 `AttachMessageResult`，只改该消息的结果字段。
+
+版本 12 `canvas-library-drawings` 为既有工作区创建 `canvas_library_folders`、`canvas_drawings`，并为 `canvas_projects` 增加 `library_folder_id`。两张新表带 `deleted_at` 墓碑列：删除保留身份、释放资源引用，禁止同 ID 自动重建。未保存的画板草稿由前端保留为可恢复内容并决定如何提示恢复，后端不另存一份正文。画板快照由 SQLite 持有，预览和成品字节引用已有资源；IndexedDB 只作草稿和缓存。写入按账号画布和素材数据上限（`StructuredDataMB`，默认 256MB）核算字节，HTTP 请求体为该上限加 JSON 信封余量，没有单独的 8MB 画板上限。保留版本 11 的会话迁移身份。
+
+公开镜像不附带独立迁移程序。`CANVAS_AUTO_MIGRATE=true` 时，Backend 在开始接受请求前完成迁移与兼容性检查；失败时进程直接退出，不会带着不兼容结构提供服务。后续迁移必须新增版本，不得改写已应用迁移记录的版本名称与时间。
+
+本地 v2 `retire-hosted-schema` 迁移会删除遗留的托管版表：`migrateRetiredHostedSchema` 调用 `dropHostedTables`，并在删除前把可迁移的旧创作执行项和渠道模型规格转入本地结构。
+
+## 画布版本与快照
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `canvas_projects` | 当前画布内容及递增 `revision`（非空，默认 1） | 客户端新建传 0；后续写入按用户、ID、原版本原子校验，成功才加 1 |
+| `canvas_snapshots` | 结构 JSON、版本、标题、节点/连线数、字节数、内容时间和备份时间 | `(canvas_id, revision)` 唯一；列表只读摘要，正文按需加载；不复制媒体文件 |
+| `canvas_snapshot_resources` | 历史快照引用的资源 | `(snapshot_id, resource_id)` 联合主键；资源外键禁止删除被引用记录 |
+
+浏览器、云端 Agent 和创作任务共用保存事务。内容变化时备份旧内容，普通备份最短间隔 5 分钟，每画布最多保留 20 份；恢复前强制备份当前内容。版本号每次成功写入递增，快照按间隔采样，两者不是一一对应。画布关联项目或解除关联同样推进版本，使旧页面的全量保存失效。
+
+恢复历史保留当前画布 ID、归属和项目关联，按当前版本做 CAS 后形成新版本；不会把 revision 改回历史值。快照写入、引用保护、恢复和保留数量清理在同一事务内完成。资源删除检查与异步物理删除任务均检查历史引用（包括同对象的资源别名），仍被历史引用的媒体延后回收；删除画布时清理该画布快照及引用。
+
+升级不改变已有画布正文，也不会凭空产生升级前历史。前后端应一起升级：旧客户端缺少 revision 的保存返回 428，需刷新客户端。
+
+## 平台外观配置
+
+平台外观复用既有 `system_settings` 表，不新增结构迁移。键 `appearance` 的 JSON 值使用版本化合同；版本 3 保存品牌名称、英文品牌标识、登录页主标题与可选说明文案、浅色与可选深色 Logo 资源 ID、Logo 外框开关、登录页视频资源 ID、可选封面资源 ID 和预留皮肤 ID。只配置一套 Logo 时，公开投影会在浅色和深色主题复用同一资源；旧版本缺少深色 Logo 与外框字段时分别回退到单 Logo 和启用外框，不改变既有视觉。资源元数据和文件仍分别由 `resources` 表与当前资源存储承担。
+
+公开接口只投影品牌名、英文品牌标识、登录页公开文案、深浅主题使用的稳定 slot 资源 URL、Logo 外框状态、配置状态和修订标识，不返回内部资源 ID、对象路径或存储凭据。
+
+## 技能包与版本
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `skills` | 保存本地技能名称、简介、分类、归属和当前版本指针 | `source_type` 区分 Markdown、ZIP 和 GitHub；`instruction` 保存入口正文，附件由版本与文件索引管理。GitHub 来源保留 `source_url`、`source_ref`、`source_subdir`、`source_commit` 供手动更新 |
+| `skill_versions` | 保存每次导入、手动更新或编辑形成的不可变技能版本 | 记录内容哈希、入口路径、规范化 ZIP 的存储键、文件数和总大小；GitHub 版本用 `source_commit` 记录来源提交，助手仍按固定版本读取 |
+| `skill_files` | 保存某个版本的文件索引 | `(skill_version_id, path)` 唯一；只保存路径、类型、MIME、大小和 SHA-256，不保存正文 |
+| `user_skill_preferences` | 保存每个用户的常用技能 | `(user_id, skill_id)` 复合主键；`enabled` 表示加入常用，缺省为 false，`updated_at` 记录修改时间；不控制技能是否可用 |
+
+规范化技能包保存在后端数据目录的 `skill-packages/<skill-id>/<version-id>.zip`，数据库只保存索引和版本指针。上传 ZIP 时强制校验 `SKILL.md`、路径越界、软链接、重复路径、文件数量和解压大小。技能读取校验工作区归属，当前工作区导入或新建的技能直接可用。
+
+技能库允许为空，不再嵌入或自动补齐预置技能。启动时不清理旧 `source_type=builtin` 技能，也不根据技能正文自动补建或刷新文件包。已有技能正文、版本、文件包、常用与停用状态及助手历史中的版本选择保留；用户删除的技能不会因重启重新出现。用户创建、编辑、导入或手动更新技能时才写入对应技能包；插件配套技能仍按插件注册与安装流程管理。
+
+结构迁移 v18 在文件数据库变更前建立备份，删除 `user_skill_states` 关系表，以及作者展示、公开私有、收藏与加入计数、热门排序、展示媒体、自动更新与同步状态等旧字段，保留 GitHub 来源与版本提交。技能 ID、正文、归属、当前版本、包索引、附件和助手历史中的版本选择保持不变。
+
+v19 为已运行较早 v18 的数据库补齐 GitHub 来源字段和版本提交列，不重放旧迁移。如果旧程序已删除来源并将 GitHub 转为本地 ZIP，现有包继续可用；缺失的来源不会猜测恢复，需重新从 GitHub 导入才能手动更新。没有后台定时同步字段或任务。
+
+结构迁移 v22 新增 `user_skill_preferences`，不恢复 v18 已移除的社区关系表。新建或安装技能不自动加入常用。浏览器旧常用仅在成功迁入服务端后清理；迁入校验可见技能、去重，并保留数据库中显式移出常用的记录。删除技能时一并清理其常用关系。
+
+## 提示词模板
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `prompt_templates` | 保存每个操作的平台提示词版本 | `(operation, version)` 唯一；同一操作同一时间只能有一个启用版本；启用中的版本不能直接改文案或停用 |
+| `user_prompt_customizations` | 保存用户对某个操作的跟随、追加或改写 | `(user_id, operation)` 唯一；只覆盖创作层。任务事实和 JSON 输出契约由 `compilePrompt` 注入，不能写进这张表来绕过 |
+
+启动时 `EnsureDefaultPromptTemplates` 为现行目录中尚无任何版本的操作写入内置默认稿。已有模板版本和历史数据保留。
+
+## 短剧分镜生产
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `projects` | 保存短剧项目基础设置、画幅、画风快照、项目主图和默认图片/视频模型 | `default_image_model` / `default_video_model` 保存前端模型选择器的渠道限定引用；模型下架或渠道停用时前端回退当前全局默认。`cover_resource_id` 只能引用当前用户已就绪的图片资源；资源删除检查会阻止仍被项目主图使用的图片被回收 |
+| `project_units` | 保存项目章节或集数的正文、排序和状态 | `word_count` 在正文创建、导入和更新时同步维护，项目详情只返回摘要和字数，不批量返回长篇正文；升级时会为旧正文回填字数 |
+| `assets` / `asset_folders` / `asset_versions` / `project_asset_links` | 保存用户资产、自定义分类、不可变版本及项目引用 | 业务分类统一为 `character`、`environment`、`prop`、`material`、`other`；自定义分类通过用户级 `asset_folders` 与 `assets.folder_id` 表达，不改变业务分类语义 |
+| `project_asset_candidates` | 保存章节或 Agent 提取后等待用户确认的资产候选 | `name_key` 保存规范化名称，`source` 记录提取入口；角色候选只允许来自 `chapter_character_extract` 且必须关联章节，同一项目、分类和规范化名称的待确认候选保持唯一 |
+| `shots` | 保存章节内稳定的镜头身份、排序和当前版本指针 | 不保存完整生成历史；`current_revision_id` 指向当前采用的分镜脚本版本 |
+| `shot_revisions` | 保存画面、动作、台词、景别、机位、运镜、提示词和动作节拍 | 每次编辑创建新版本；历史版本不可被静默覆盖 |
+| `shot_asset_references` | 将镜头绑定到具体资产版本 | 修改引用时只使该镜头的下游产物过期，不影响其他镜头 |
+| `shot_artifacts` | 保存分镜图、动作预演、首尾帧、视频等版本化产物 | `selected` 表示当前采用版本；上游变化后状态转为 `stale`，历史资源继续保留 |
+| `production_task_links` | 显式记录生成任务所属的领域项目、画布、章节、镜头和工作流步骤 | `Task.project_id` 仍兼容画布任务身份，不再用它单独推断短剧领域归属 |
+| `creation_runs` | 保存创作 Agent 的服务端权威状态、执行租约、已批准提案和画布快照 | `(user_id, client_key)` 唯一；独立聊天草稿使用 `draft`、`submitted`、`cancelled` 状态。取消只允许未提交草稿，在同一事务内推进 revision 并撤销未提交 submissions；取消稿不能重新编辑、准备或确认。已提交任务保留原回执，取消媒体走任务领域。沿用既有状态与版本字段，无新增表或列。客户端状态不能跳过审批或重复执行 |
+| `creation_submissions` | 保存创作提案中每个生成项的请求、报价签名、审批和任务绑定 | `(run_id, item_key)` 与 `task_id` 分别唯一；相同提交只允许创建一个任务，过期、撤销或提案哈希不一致时拒绝执行 |
+| `tasks.creation_submission_id` | 将生成任务反向绑定到已批准的创作提交 | 字段可空以兼容普通任务和旧数据；非空值唯一，阻止同一提交产生多个任务 |
+| `tasks.client_operation_id` / `client_operation_hash` | 保存普通生成确认的稳定编号和原始请求 SHA-256 摘要 | 编号可空；`(user_id, client_operation_id)` 唯一。重放必须匹配完整原始生成请求，模型、参考素材或参数不同返回 409；摘要不对外返回。旧记录没有摘要时拒绝重放，不自动补单 |
+| `workflow_template_versions` / `workflow_instances` / `workflow_step_instances` | 保存短剧生产模板和项目、章节实例 | 短剧分镜工作流 v2 顺序为剧情、资产、分镜、动作预演、视频、交付 |
+
+短剧项目状态以这些领域表为准。自由画布可以承载探索节点，但画布 metadata 不作为生产完成度、镜头版本或交付可用性的真相源。
+
+### 长篇项目读取边界
+
+短剧工作台不再通过单个项目详情响应下载全部章节正文、镜头历史、产物、画布和资产。读取按页面职责拆分：
+
+| 接口 | 返回范围 |
+| --- | --- |
+| `GET /api/projects/:id/core` | 项目基础设置，不包含业务集合 |
+| `GET /api/projects/:id/overview` | 项目聚合计数与前 8 个章节进度 |
+| `GET /api/projects/:id/units` | 全部章节摘要与字数，不包含正文 |
+| `GET /api/projects/:id/units/:unitId` | 单章正文 |
+| `GET /api/projects/:id/units/:unitId/workspace` | 当前章节的镜头、版本、产物、引用、候选、相关任务和已绑定资产 |
+| `GET /api/projects/:id/canvases` | 项目画布与当前页章节关联，使用 `page`、`pageSize` |
+| `GET /api/projects/:id/assets` | 项目资产分页、分类/目录计数，支持分类、媒体类型、目录和关键词筛选 |
+| `GET /api/projects/:id/asset-candidates` | 资产候选分页，支持章节、状态、分类和名称关键词筛选 |
+
+旧 `GET /api/projects/:id` 暂时保留给尚未迁移的调用方；短剧工作台页面不得重新依赖该整包接口。
+
+面向上千章、上万镜头的数据量，迁移会建立以下组合索引：
+
+- `idx_project_units_project_position`：章节按项目和位置读取。
+- `idx_shots_project_unit_position`：当前章节镜头按位置读取。
+- `idx_shot_artifacts_project_unit`：当前章节产物读取。
+- `idx_canvas_unit_links_project_unit`：章节关联画布聚合。
+- `idx_canvas_projects_user_project_updated`：项目画布倒序分页。
+- `idx_project_asset_links_project_folder_position`：项目目录资产分页与排序。
+- `idx_project_asset_candidates_project_unit_status`、`idx_project_asset_candidates_project_status_category`：章节候选和待确认分类队列。
+- `idx_tasks_user_project_created`：项目任务恢复读取。
+
+## 灵感作品库
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `inspirations` | 保存用户灵感作品的名称、概览、分类、提示词、创作设置快照和关联技能 | 图片只存资源引用，`cover_json` / `references_json` 保存 `[{name,resourceId,mimeType,size}]`；`mimeType` 与 `size` 由服务端按 `resources` 记录回填，不信任客户端；`(user_id, updated_at)` 组合索引支撑倒序列表；单个用户上限 200 件 |
+
+灵感作品是纯元数据：图片字节仍由 `POST /api/resources` 上传、`GET /api/resources/:id/file` 读取。`resourceId` 必须属于当前用户且状态为 `ready`，否则创建和更新返回 400。封面和参考图参与 `ResourceReferenceSnapshot` 扫描（`resourceId` 是被识别的 JSON 键名），因此不会在 24 小时后被 detached 资源回收。
+
+v30 之前灵感作品保存在浏览器 IndexedDB（键 `creation-inspirations-v1`，按浏览器账号 scope 分键）。升级后首次打开创作页时，前端把当前浏览器身份下的旧作品逐件上传图片并写入数据库：每件成功后把剩余条目写回旧键，中途失败保留旧数据并在下次打开继续；全部成功后才删除旧键。旧数据损坏时不导入也不删除。作品本身属于本地工作区，不随浏览器账号切换而隔离。
+
+## 模型渠道与目录
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `model_channels` | 保存系统渠道与用户渠道的连接配置，以及系统渠道前台别名和排序 | 系统渠道密钥不进入公开目录；公开名称优先使用 `public_alias`，为空时使用原名；按 `sort_order, created_at, id` 升序展示 |
+| `channel_models` | 保存系统渠道中的产品模型标识、上游模型 ID、显示名称、模型 Logo、排序、能力、协议和版本状态 | 模型排序独立保存，不递增价格或能力版本；能力、协议、启用状态和价格仍由 service 强校验 |
+| `logical_models` | 保存前台模型的公开名称、Logo、能力类型和归档状态 | 前台模型与系统渠道模型分别维护展示信息；供应线路通过 revision 和 route 关联；`code` 仅在 `archived_at IS NULL` 的活动记录中唯一，归档后可用同 code 重建目录项 |
+
+图片分档尺寸保存在现有模型能力 JSON 的 `image.size.presets` 中，不新增表、列或 SQL 迁移。每项结构为 `{ tier, ratio, size, width, height }`，例如 `{ "tier": "1k", "ratio": "16:9", "size": "1824x1024", "width": 1824, "height": 1024 }`。
+
+- `tier` 仅允许 `1k`、`2k`、`4k`，管理员分别配置各档支持的比例；新增比例自动计算像素，原有精确尺寸不被重算。
+- 同档等价比例不能重复。比例须为正整数比且不超过 3:1；像素最长边不超过 3840，总像素为 655360–8294400，并与比例及 `size` 一致（允许 2.5% 比例取整误差）。这些档位是工作台预设，不保证上游返回完全相同的像素。
+- `parameter=size` 的支持值与请求使用精确像素；`parameter=aspect_ratio` 使用比例，独立分辨率由协议质量值映射。未允许自定义且质量值对应明确档位时，保存默认配置和创建任务均校验已声明的“档位 × 比例”组合，不能借用其他档位的比例。
+- `allowCustom` 只开放支持值之外的输入，不新增上游分辨率能力；比例协议未配置对应质量值时不开放该档位。模型声明的精确像素可不满足 16px 对齐；自定义像素仍须满足请求端的 16px 对齐及尺寸限制。
+- 未声明 `presets` 时，界面从已有支持值推导候选；禁用尺寸参数时清除分档配置。发布与回滚均无需数据库迁移，但旧程序不识别分档组合约束，回滚前应核对相关模型配置。
+
+## 插件管理
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `plugin_platform_states` | 保存管理员设置的平台可用状态 | `plugin_id` 为主键；平台停用是所有用户的硬上限，管理员变更写入审计日志 |
+| `user_plugin_states` | 保存用户对官方应用插件的个人启用状态 | `(user_id, plugin_id)` 唯一；系统协议和管理员上传插件不得写入用户级状态 |
+
+有效状态由服务端计算为 `platform_available AND user_enabled`。官方应用插件没有平台状态记录时默认可用；用户没有个人记录时默认停用，历史上全局启用的工作流插件在用户首次保存个人选择前沿用旧状态。管理员上传包的来源和作用域由宿主覆盖，不能通过 Manifest 提权。
+
+## 资源存储
+
+| 表 | 用途 | 关键边界 |
+| --- | --- | --- |
+| `resources` | 保存资源元数据和实际存储位置引用 | `user_id + upload_key` 唯一约束保证逻辑上传幂等；浏览器默认经同源接口读取 |
+| `resource_deletion_jobs` | 在业务记录删除后可靠清理物理对象 | 固化资源的对象键；删除失败保留任务并重试，本地文件已不存在时按幂等成功处理 |
+
+`resources.upload_key` 保存客户端 `X-Idempotency-Key` 的 SHA-256 摘要。相同用户重复提交同一逻辑上传时复用已有资源。未提供幂等标识的后台生成资源保持 `NULL`，不参与该唯一约束。
+
+个人画布中的图片、视频和音频采用 `Asset -> Resource` 所有权约束：前端先提交素材，再提交带 `assetId` 的画布节点或时间线直连媒体；后端保存画布前校验资源属于当前用户、状态为 `ready`、素材存在且引用同一资源。素材更新、全量替换和删除也会反向检查已有画布，不能把仍在使用的资源从素材库中移除或替换成其他资源。
+
+分层作品复用素材和画布 `payload_json` 的 `metadata.imageLayersWork`，不新增表或列。合同版本 1 包含原图资源 ID、宽高、任务和模型，以及底至顶图层数组；每层保存工作区 `storageKey`、名称、像素偏移、初始位置、显隐、不透明度和锁定，不嵌入图片字节。合成 PNG 是节点/素材主资源，各层 PNG 和原图由文档引用保护。创作页保存新编辑版本时保留旧素材，避免修改已经被其他画布引用的作品。
+
+账号文件容量只统计 `ready` 资源，并按 Provider、Endpoint、Bucket、ObjectKey 对同一物理对象去重。上传中或失败记录不占用已存储容量。后台每小时检查资源生命周期：超过 1 小时的 `pending/failed` 记录，以及超过 24 小时仍没有任何素材、画布、任务或其他业务引用的 `ready` 记录，会在再次校验引用后删除数据库记录并写入 `resource_deletion_jobs`，由幂等 Worker 清理物理对象。
+
+素材状态为 `archived` 时进入回收站。后台按“资源与请求策略”中的 `recycleBinRetentionDays` 定期扫描过期项；`0` 表示永久保留。自动清理与用户手动彻底删除复用同一 service 引用校验和 `resource_deletion_jobs` Outbox，仍被画布、项目、任务或其他业务记录引用的素材不会被删除。

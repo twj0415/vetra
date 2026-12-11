@@ -1,0 +1,46 @@
+/* 轨道与选中态都由页面级 token 覆盖；这里只给出中性默认值与几何。 */
+.choice-group {
+    --choice-track: color-mix(in srgb, var(--foreground) 5%, transparent);
+    --choice-selected: color-mix(in srgb, var(--foreground) 12%, transparent);
+    --choice-fg: var(--muted-foreground);
+    --choice-fg-strong: var(--foreground);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
+    min-width: 0;
+    padding: 3px;
+    border-radius: var(--r-md);
+    background: var(--choice-track);
+}
+.choice-group.is-grid { grid-auto-flow: row; }
+.choice-group > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--choice-fg);
+    font: inherit;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--motion-dur-fast) ease, color var(--motion-dur-fast) ease;
+}
+.choice-group > button:hover:not(:disabled) { color: var(--choice-fg-strong); }
+.choice-group > button[aria-checked="true"] { color: var(--choice-fg-strong); background: var(--choice-selected); font-weight: 600; cursor: default; }
+.choice-group > button:disabled { opacity: .4; cursor: not-allowed; }
+.choice-group > button:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: 1px; }
+.choice-group-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 图标槽位固定 16×16，比例示意在槽内居中，所有格子的文字因此落在同一条基线上。 */
+.choice-group-icon { display: grid; flex: 0 0 16px; width: 16px; height: 16px; place-items: center; }
+.choice-group-ratio { display: block; border: 1px solid currentColor; border-radius: 2px; }
+.choice-group.is-grid > button { flex-direction: column; gap: 4px; height: 44px; font-size: 11px; line-height: 1; }
+@media (pointer: coarse) { .choice-group > button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .choice-group > button { transition: none; } }

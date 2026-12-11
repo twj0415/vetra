@@ -1,0 +1,483 @@
+/*
+ * 区域标注弹窗：左侧看图框选，右侧区域列表与带 @ 引用的修改要求。
+ * 外壳用 AppDialog（--modal-* 面板、顶栏、底栏），文字与控件用 --user-* 语义 token，
+ * 选中态与焦点保持中性灰，不引入额外强调色。
+ * 唯一的彩色是框选标记 --canvas-region-mark：它与发给模型的标注图同色（IMAGE_REGION_COLOR），
+ * 不随主题变化；白色描边和暗色托底只用于压在照片上时保证看得清。
+ */
+.canvas-region-edit {
+    --canvas-region-mark-ink: #ffffff;
+    --canvas-region-mark-halo: rgb(0 0 0 / 0.24);
+    --canvas-region-panel-width: clamp(300px, 32%, 380px);
+    --canvas-region-stage-height: min(760px, calc(100dvh - 200px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--canvas-region-panel-width);
+    height: var(--canvas-region-stage-height);
+    min-height: 420px;
+    color: var(--user-ink);
+    background: var(--modal-surface);
+}
+
+/* ---------------- 看图区 ---------------- */
+.canvas-region-edit-stage {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    place-items: center;
+    overflow: hidden;
+    background-color: var(--modal-surface-footer);
+    background-image: radial-gradient(color-mix(in srgb, var(--user-ink) 12%, transparent) 1px, transparent 1.4px);
+    background-position: 10px 10px;
+    background-size: 20px 20px;
+}
+
+.canvas-region-edit-hint {
+    position: absolute;
+    top: var(--space-4);
+    left: 50%;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 28px;
+    padding: 0 var(--space-3);
+    border: var(--stroke-1) solid var(--modal-hairline);
+    border-radius: var(--r-full);
+    background: var(--modal-surface);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.canvas-region-edit-kbd {
+    display: inline-grid;
+    min-width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0 var(--space-1);
+    border: var(--stroke-1) solid var(--modal-hairline);
+    border-radius: var(--r-xs);
+    background: var(--modal-surface-raised);
+    color: var(--user-ink);
+    font: inherit;
+    font-size: var(--fs-tiny);
+    line-height: 1;
+}
+
+.canvas-region-edit-canvas {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    place-items: center;
+    padding: 60px var(--space-8) 84px;
+}
+
+.canvas-region-edit-frame {
+    position: relative;
+    max-width: 100%;
+    line-height: 0;
+}
+
+.canvas-region-edit-frame > img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(var(--canvas-region-stage-height) - 144px);
+    border-radius: var(--r-md);
+    box-shadow: var(--elevation-overlay);
+    user-select: none;
+}
+
+.canvas-region-edit-surface {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-md);
+    cursor: crosshair;
+    outline: none;
+    touch-action: none;
+}
+
+.canvas-region-edit-surface:focus-visible {
+    box-shadow: 0 0 0 var(--stroke-2) var(--user-focus-ring);
+}
+
+.canvas-region-edit-loading {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+/* 框：标记色虚线 + 暗色托底，亮图和暗图上都看得清 */
+.canvas-region-edit-box {
+    position: absolute;
+    border: 1.5px dashed var(--canvas-region-mark);
+    border-radius: var(--r-xs);
+    background: color-mix(in srgb, var(--canvas-region-mark) 10%, transparent);
+    box-shadow: 0 0 0 var(--stroke-1) var(--canvas-region-mark-halo);
+    cursor: move;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        box-shadow var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-region-edit-box:hover {
+    background: color-mix(in srgb, var(--canvas-region-mark) 16%, transparent);
+}
+
+.canvas-region-edit-box.is-active {
+    border-style: solid;
+    border-width: var(--stroke-2);
+    background: color-mix(in srgb, var(--canvas-region-mark) 18%, transparent);
+    box-shadow:
+        0 0 0 var(--stroke-1) var(--canvas-region-mark-halo),
+        0 0 0 4px color-mix(in srgb, var(--canvas-region-mark) 24%, transparent);
+}
+
+.canvas-region-edit-box.is-draft {
+    pointer-events: none;
+}
+
+.canvas-region-edit-badge,
+.canvas-region-edit-tile-badge {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-full);
+    background: var(--canvas-region-mark);
+    color: var(--canvas-region-mark-ink);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.canvas-region-edit-badge {
+    top: 6px;
+    left: 6px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    box-shadow: 0 0 0 var(--stroke-2) var(--canvas-region-mark-ink);
+    font-size: var(--fs-label);
+}
+
+.canvas-region-edit-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: var(--stroke-2) solid var(--canvas-region-mark);
+    border-radius: var(--r-full);
+    background: var(--canvas-region-mark-ink);
+    box-shadow: 0 0 0 var(--stroke-1) var(--canvas-region-mark-halo);
+}
+
+.canvas-region-edit-handle[data-corner="nw"] {
+    top: -7px;
+    left: -7px;
+    cursor: nwse-resize;
+}
+
+.canvas-region-edit-handle[data-corner="ne"] {
+    top: -7px;
+    right: -7px;
+    cursor: nesw-resize;
+}
+
+.canvas-region-edit-handle[data-corner="sw"] {
+    bottom: -7px;
+    left: -7px;
+    cursor: nesw-resize;
+}
+
+.canvas-region-edit-handle[data-corner="se"] {
+    right: -7px;
+    bottom: -7px;
+    cursor: nwse-resize;
+}
+
+.canvas-region-edit-box-delete {
+    position: absolute;
+    top: -12px;
+    right: 16px;
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border: var(--stroke-1) solid var(--modal-hairline);
+    border-radius: var(--r-full);
+    background: var(--modal-surface);
+    box-shadow: var(--elevation-card);
+    color: var(--user-ink);
+    cursor: pointer;
+}
+
+.canvas-region-edit-box-delete:hover {
+    color: var(--destructive);
+}
+
+.canvas-region-edit-box-delete:focus-visible {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+/* 底部工具坞：颜色来自 canvasDockStyle，与节点工具条一致 */
+.canvas-region-edit-dock {
+    position: absolute;
+    bottom: var(--space-5);
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    height: 40px;
+    align-items: center;
+    gap: 2px;
+    padding: 0 var(--space-1);
+    border-radius: var(--dock-radius-tight);
+    transform: translateX(-50%);
+    backdrop-filter: blur(var(--dock-blur));
+}
+
+.canvas-region-edit-mode {
+    display: inline-flex;
+    height: 32px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 var(--space-3) 0 10px;
+    border-radius: var(--dock-item-radius);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.canvas-region-edit-dock-button {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 0;
+    border-radius: var(--dock-item-radius);
+    cursor: pointer;
+}
+
+.canvas-region-edit-dock-separator {
+    width: 1px;
+    height: 20px;
+    margin: 0 var(--space-1);
+}
+
+.canvas-region-edit-count {
+    padding: 0 var(--space-2) 0 var(--space-1);
+    color: color-mix(in srgb, currentColor 62%, transparent);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.canvas-region-edit-count strong {
+    color: currentColor;
+    font-weight: 600;
+}
+
+/* ---------------- 右侧面板 ---------------- */
+.canvas-region-edit-panel {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-left: var(--stroke-1) solid var(--modal-hairline);
+}
+
+.canvas-region-edit-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+
+.canvas-region-edit-label:not(:first-child) {
+    margin-top: var(--space-2);
+}
+
+.canvas-region-edit-label-count {
+    display: grid;
+    min-width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0 5px;
+    border-radius: var(--r-full);
+    background: var(--modal-surface-raised);
+    color: var(--user-ink);
+    font-size: var(--fs-tiny);
+    font-variant-numeric: tabular-nums;
+}
+
+.canvas-region-edit-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: var(--space-2);
+}
+
+.canvas-region-edit-tile {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.canvas-region-edit-tile-select {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--modal-surface-raised);
+    box-shadow: inset 0 0 0 var(--stroke-1) var(--modal-hairline);
+    cursor: pointer;
+    transition: box-shadow var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-region-edit-tile-select:hover {
+    box-shadow: inset 0 0 0 var(--stroke-1) var(--user-border-strong);
+}
+
+/* 普通选中用中性高对比描边，和框选标记色分开 */
+.canvas-region-edit-tile-select[aria-pressed="true"] {
+    box-shadow: 0 0 0 var(--stroke-2) var(--control-selected-fg);
+}
+
+.canvas-region-edit-tile-select:focus-visible {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+    outline-offset: 2px;
+}
+
+.canvas-region-edit-tile-select img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.canvas-region-edit-tile-badge {
+    top: 4px;
+    left: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-shadow: 0 0 0 1.5px var(--canvas-region-mark-ink);
+    font-size: var(--fs-tiny);
+}
+
+.canvas-region-edit-tile-name {
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-label);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-region-edit-tile-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    width: 20px;
+    height: 20px;
+    place-items: center;
+    border: var(--stroke-1) solid var(--modal-hairline);
+    border-radius: var(--r-full);
+    background: var(--modal-surface);
+    box-shadow: var(--elevation-card);
+    color: var(--user-ink-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-region-edit-tile:hover .canvas-region-edit-tile-remove,
+.canvas-region-edit-tile-remove:focus-visible {
+    opacity: 1;
+}
+
+.canvas-region-edit-tile-remove:hover {
+    color: var(--destructive);
+}
+
+.canvas-region-edit-tile-remove:focus-visible {
+    outline: var(--stroke-2) solid var(--user-focus-ring);
+}
+
+.canvas-region-edit-empty {
+    padding-inline: var(--space-4);
+    border: var(--stroke-1) dashed var(--modal-hairline);
+    border-radius: var(--r-lg);
+}
+
+/* 修改要求：字段底色 + 细灰边，焦点只加深边框，不加彩色光圈 */
+.canvas-region-edit-editor {
+    display: flex;
+    min-height: 180px;
+    flex: 1;
+    flex-direction: column;
+    border: var(--stroke-1) solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-input-bg);
+    transition: border-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-region-edit-editor:focus-within {
+    border-color: var(--user-border-strong);
+}
+
+.canvas-region-edit-editor-input {
+    min-height: 0;
+    flex: 1;
+}
+
+/* 底栏：说明在左，模型、参数与生成在右 */
+.canvas-region-edit-model {
+    width: min(240px, 30vw);
+    min-width: 0;
+}
+
+.canvas-region-edit-dialog .app-dialog-footer {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+    .canvas-region-edit {
+        --canvas-region-panel-width: 100%;
+        --canvas-region-stage-height: 52dvh;
+        height: auto;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(320px, var(--canvas-region-stage-height)) auto;
+    }
+
+    .canvas-region-edit-panel {
+        overflow: visible;
+        border-top: var(--stroke-1) solid var(--modal-hairline);
+        border-left: 0;
+    }
+
+    .canvas-region-edit-model {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-region-edit-box,
+    .canvas-region-edit-tile-select,
+    .canvas-region-edit-tile-remove,
+    .canvas-region-edit-editor {
+        transition: none;
+    }
+}
