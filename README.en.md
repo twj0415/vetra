@@ -53,4 +53,8 @@ Install Bun and the Windows development toolchain, then run `.\desktop\start-dev
 
 Bug reports and contributions are welcome. [Open an issue](https://github.com/twj0415/vt-canvas/issues/new/choose) · [Contributing guide (Chinese)](CONTRIBUTING.md) · [Report a vulnerability (Chinese)](SECURITY.md)
 
-Vetra's source code is MIT-licensed and retains the copyright and license notices of upstream projects including Infinite Canvas and Open AI Canvas. Bundled third-party components and assets carry their own terms. [LICENSE](LICENSE) · [Upstream credits (NOTICE)](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+The MIT License allows you to use, modify, and distribute Vetra-authored and inherited MIT-licensed code, including for commercial purposes. Copies of all or substantial portions of this code must include the original copyright notices and the MIT license text. Keep the full `LICENSE`, which contains the copyright notices for `Vetra contributors`, `basketikun`, and `ddcat and Open AI Canvas contributors`. [MIT License](LICENSE)
+
+For source distributions, you can put `LICENSE` in the repository or source archive root. For installers and other binary distributions, you can include it with the accompanying license files. Additional credits in the app interface or on a website are optional under MIT.
+
+When redistributing Vetra in full, we recommend keeping `NOTICE` and `THIRD_PARTY_NOTICES.md` as well. Follow the respective licenses of any third-party components or assets you distribute, including their notice requirements. [Upstream sources (NOTICE)](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
